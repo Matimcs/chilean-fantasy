@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copiar el código fuente
 COPY app/ ./app/
+COPY docs/ ./docs/
 
 # Railway inyecta PORT como variable de entorno
 ENV APP_HOST=0.0.0.0

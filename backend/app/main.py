@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 
 from sqlalchemy import text
 
@@ -37,6 +38,18 @@ def create_app() -> FastAPI:
     @app.api_route("/health", methods=["GET", "HEAD"])
     def health():
         return {"ok": True, "env": settings.app_env}
+
+    @app.get("/privacy", response_class=HTMLResponse, include_in_schema=False)
+    def privacy():
+        from pathlib import Path
+        html = (Path(__file__).parent.parent / "docs" / "privacy.html").read_text(encoding="utf-8")
+        return HTMLResponse(content=html)
+
+    @app.get("/terms", response_class=HTMLResponse, include_in_schema=False)
+    def terms():
+        from pathlib import Path
+        html = (Path(__file__).parent.parent / "docs" / "terms.html").read_text(encoding="utf-8")
+        return HTMLResponse(content=html)
 
     @app.on_event("startup")
     def _startup():

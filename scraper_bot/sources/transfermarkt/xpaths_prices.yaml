@@ -1,0 +1,16 @@
+site: transfermarkt
+page: quicksearch
+
+search:
+  base_url: "https://www.transfermarkt.es"
+  url_template: "https://www.transfermarkt.es/schnellsuche/ergebnis/schnellsuche?query={query}"
+  results_rows_xpath: "//*[@id='yw0']/table/tbody/tr"
+
+row_relative:
+  # Link a perfil de jugador (suele estar en la primera celda)
+  player_link: ".//td[1]//a[contains(@href,'/profil/spieler/')]"
+  # Club (en la tablita dentro de td[1], tal como indicaste)
+  club: ".//td[1]//table//tr[2]//td//a"
+  # Valor de mercado (columna 6)
+  market_value: "./td[6]"
+

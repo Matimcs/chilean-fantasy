@@ -1,0 +1,40 @@
+site: 365scores
+page: standings
+url: "https://www.365scores.com/es-mx/football/league/first-division-135/standings"
+
+table:
+  # Tabla completa
+  table_xpath: "//*[@id='table-container']/table"
+  # Filas dentro del tbody (vamos a iterar todas y filtrar las válidas)
+  rows_xpath: "//*[@id='table-container']/table/tbody/tr"
+
+# XPaths por fila (relativos a cada <tr>)
+# Nota: el ejemplo que compartiste apunta a tr[3] como “2do equipo”.
+# Aquí lo hacemos genérico por fila.
+row_fields_relative:
+  position: "./td[2]/a/div[2]"
+  logo: "./td[2]/a/img"
+  name: "./td[3]/a/div"
+  played: "./td[4]/bdi"
+  goals: "./td[5]/bdi"
+  goal_diff: "./td[6]/bdi"
+  points: "./td[7]/bdi"
+  wins: "./td[8]/bdi"
+  draws: "./td[9]/bdi"
+  losses: "./td[10]/bdi"
+  next_opponent_logo: "./td[11]/div/a/img"
+
+# XPaths absolutos de ejemplo (los que tú diste para el "2do equipo")
+examples_absolute_row_3:
+  name: "//*[@id='table-container']/table/tbody/tr[3]/td[3]/a/div"
+  position: "//*[@id='table-container']/table/tbody/tr[3]/td[2]/a/div[2]"
+  logo: "//*[@id='table-container']/table/tbody/tr[3]/td[2]/a/img"
+  played: "//*[@id='table-container']/table/tbody/tr[3]/td[4]/bdi"
+  goals: "//*[@id='table-container']/table/tbody/tr[3]/td[5]/bdi"
+  goal_diff: "//*[@id='table-container']/table/tbody/tr[3]/td[6]/bdi"
+  points: "//*[@id='table-container']/table/tbody/tr[3]/td[7]/bdi"
+  wins: "//*[@id='table-container']/table/tbody/tr[3]/td[8]/bdi"
+  draws: "//*[@id='table-container']/table/tbody/tr[3]/td[9]/bdi"
+  losses: "//*[@id='table-container']/table/tbody/tr[3]/td[10]/bdi"
+  next_opponent_logo: "//*[@id='table-container']/table/tbody/tr[3]/td[11]/div/a/img"
+

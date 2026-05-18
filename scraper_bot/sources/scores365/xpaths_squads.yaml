@@ -1,0 +1,26 @@
+site: 365scores
+page: squads
+
+standings:
+  url: "https://www.365scores.com/es-mx/football/league/first-division-135/standings"
+  rows_xpath: "//*[@id='table-container']/table/tbody/tr"
+  # Link del equipo dentro de cada fila (relativo al <tr>)
+  team_link_relative: "./td[3]/a"
+
+team:
+  # En cada equipo: agregar /squad
+  squad_suffix: "/squad"
+  # Contenedor principal
+  container_xpath: "//*[@id='competitor_squad']/div"
+  # Jugadores: anchors dentro del contenedor (la página mezcla headers y anchors)
+  players_xpath: "//*[@id='competitor_squad']/div/a"
+  # Texto del header de sección (Arqueros/Defensores/Mediocampistas/Delanteros).
+  # OJO: este DOM puede variar; usamos heurística en el scraper.
+  section_header_xpath: "//*[@id='competitor_squad']/div/div"
+
+player_fields_relative:
+  photo: "./div[1]/img"
+  name: "./div[1]/div/span"
+  meta: "./div[1]/div/div/span"          # suele incluir nacionalidad + posición (texto)
+  number: "./div[2]"
+

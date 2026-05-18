@@ -1,0 +1,194 @@
+from fastapi import APIRouter, HTTPException
+
+from ...cache import TTLCache
+from ...providers.apisports import ApiSportsClient
+from ...settings import settings
+from ...db import db_session
+from ...models import (
+    Scores365StandingsRow,
+    Scores365StandingsSnapshot,
+    Scores365Player,
+    Scores365SquadsSnapshot,
+    Scores365PlayerPrice,
+    TeamOfficial,
+)
+from sqlalchemy import select
+
+router = APIRouter(prefix="/data")
+
+cache = TTLCache(ttl_seconds=300)
+
+
+def _client() -> ApiSportsClient | None:
+    if not settings.apisports_key.strip():
+        return None
+    return ApiSportsClient(
+        api_key=settings.apisports_key,
+        season=settings.apisports_season,
+        league_id=settings.apisports_league_id,
+    )
+
+
+@router.get("/teams")
+async def list_teams():
+    cached = cache.get("teams")
+    if cached is not None:
+        return {"teams": cached, "source": "cache"}
+
+    client = _client()
+    if client is None:
+        raise HTTPException(
+            status_code=412,
+            detail="APISPORTS_KEY no configurada en backend/env (copia backend/env.example → backend/env).",
+        )
+
+    teams = await client.teams()
+    cache.set("teams", teams)
+    return {"teams": teams, "source": "apisports"}
+
+
+@router.get("/players")
+async def list_players(page: int = 1):
+    key = f"players:p{page}"
+    cached = cache.get(key)
+    if cached is not None:
+        return {"players": cached, "source": "cache"}
+
+    client = _client()
+    if client is None:
+        raise HTTPException(status_code=412, detail="APISPORTS_KEY no configurada.")
+
+    players = await client.players(page=page)
+    cache.set(key, players)
+    return {"players": players, "source": "apisports"}
+
+
+@router.get("/standings")
+async def standings():
+    cached = cache.get("standings")
+    if cached is not None:
+        return {"standings": cached, "source": "cache"}
+
+    client = _client()
+    if client is None:
+        raise HTTPException(status_code=412, detail="APISPORTS_KEY no configurada.")
+
+    rows = await client.standings()
+    cache.set("standings", rows)
+    return {"standings": rows, "source": "apisports"}
+
+@router.get("/standings/latest")
+def standings_latest():
+    """
+    Devuelve el último snapshot guardado desde 365Scores (scores365_*).
+    """
+    with db_session() as db:
+        snap = db.execute(
+            select(Scores365StandingsSnapshot).order_by(Scores365StandingsSnapshot.id.desc()).limit(1)
+        ).scalar_one_or_none()
+        if snap is None:
+            return {"standings": [], "source": "scores365", "snapshot": None}
+
+        rows = db.execute(
+            select(Scores365StandingsRow)
+            .where(Scores365StandingsRow.snapshot_id == snap.id)
+            .order_by(Scores365StandingsRow.rank.asc())
+        ).scalars().all()
+
+        return {
+            "source": "scores365",
+            "snapshot": {"id": snap.id, "url": snap.url, "as_of": snap.as_of.isoformat()},
+            "standings": [
+                {
+                    "rank": r.rank,
+                    "name": r.name,
+                    "logo_url": r.logo_url,
+                    "played": r.played,
+                    "goals": r.goals,
+                    "goal_diff": r.goal_diff,
+                    "points": r.points,
+                    "wins": r.wins,
+                    "draws": r.draws,
+                    "losses": r.losses,
+                    "next_opponent_logo_url": r.next_opponent_logo_url,
+                }
+                for r in rows
+            ],
+        }
+
+
+@router.get("/players/latest")
+def players_latest(round: int = 1):
+    """
+    Devuelve el último snapshot de plantillas (players) guardado desde 365Scores.
+    """
+    with db_session() as db:
+        snap = db.execute(
+            select(Scores365SquadsSnapshot).order_by(Scores365SquadsSnapshot.id.desc()).limit(1)
+        ).scalar_one_or_none()
+        if snap is None:
+            return {"players": [], "source": "scores365", "snapshot": None}
+
+        players = db.execute(
+            select(Scores365Player).where(Scores365Player.snapshot_id == snap.id)
+        ).scalars().all()
+
+        price_rows = db.execute(
+            select(Scores365PlayerPrice).where(
+                Scores365PlayerPrice.snapshot_id == snap.id,
+                Scores365PlayerPrice.round == int(round),
+            )
+        ).scalars().all()
+        price_by_key = {r.player_key: r for r in price_rows}
+
+        # map team id -> team info (from teams table)
+        team_rows = db.execute(
+            select(TeamOfficial).where(TeamOfficial.provider == "365scores")
+        ).scalars().all()
+        team_by_pid = {t.provider_team_id: t for t in team_rows}
+
+        return {
+            "source": "scores365",
+            "snapshot": {"id": snap.id, "standings_url": snap.standings_url, "as_of": snap.as_of.isoformat()},
+            "players": [
+                {
+                    "team": {
+                        "id": p.team_provider_id,
+                        "name": (team_by_pid.get(p.team_provider_id).name if team_by_pid.get(p.team_provider_id) else None),
+                        "logo_url": (team_by_pid.get(p.team_provider_id).logo_url if team_by_pid.get(p.team_provider_id) else None),
+                    },
+                    "name": p.name,
+                    "photo_url": p.photo_url,
+                    "nationality": p.nationality,
+                    "position_group": p.position_group,
+                    "position_detail": p.position_detail,
+                    "shirt_number": p.shirt_number,
+                    "team_url": p.team_url,
+                    "squad_url": p.squad_url,
+                    "player_url": p.player_url,
+                    "price": (
+                        price_by_key.get(f"{p.team_provider_id}|{p.name.strip()}|{(p.shirt_number or '').strip()}").market_value_eur
+                        if price_by_key.get(f"{p.team_provider_id}|{p.name.strip()}|{(p.shirt_number or '').strip()}")
+                        else None
+                    ),
+                }
+                for p in players
+            ],
+        }
+
+
+@router.get("/fixtures")
+async def fixtures(next: int = 20):  # noqa: A002 (next)
+    key = f"fixtures:next{next}"
+    cached = cache.get(key)
+    if cached is not None:
+        return {"fixtures": cached, "source": "cache"}
+
+    client = _client()
+    if client is None:
+        raise HTTPException(status_code=412, detail="APISPORTS_KEY no configurada.")
+
+    fx = await client.fixtures(next_n=next)
+    cache.set(key, fx)
+    return {"fixtures": fx, "source": "apisports"}
+

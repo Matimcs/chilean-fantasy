@@ -1,0 +1,49 @@
+# ── Flutter / Dart ─────────────────────────────────────────────────────────────
+.dart_tool/
+.packages
+build/
+pubspec.lock
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# ── Python ─────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# ── Secretos y configuración local (NUNCA subir) ───────────────────────────────
+backend/env
+scraper_bot/.env
+.env
+*.env
+
+# ── Datos generados por el scraper (grandes, se regeneran) ─────────────────────
+scraper_bot/output/
+scraper_bot/data/
+
+# ── Base de datos local ────────────────────────────────────────────────────────
+backend/data/*.sqlite3
+backend/data/*.db
+*.sqlite3
+
+# ── IDE ────────────────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.iml
+
+# ── OS ─────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Logs ───────────────────────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Archivos temporales del proyecto ───────────────────────────────────────────
+chat_cursor.md
+scraper_bot/output/fix_names_errors.json

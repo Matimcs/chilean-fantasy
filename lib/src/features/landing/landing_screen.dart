@@ -66,7 +66,7 @@ class LandingScreen extends StatelessWidget {
                         style: TextStyle(color: cs.primary),
                         recognizer: TapGestureRecognizer()
                           ..onTap = () => launchUrl(Uri.parse(
-                              'https://matimcs.github.io/chilean-fantasy/terms.html')),
+                              'https://chilean-fantasy.onrender.com/terms')),
                       ),
                       const TextSpan(text: ' y '),
                       TextSpan(
@@ -74,7 +74,7 @@ class LandingScreen extends StatelessWidget {
                         style: TextStyle(color: cs.primary),
                         recognizer: TapGestureRecognizer()
                           ..onTap = () => launchUrl(Uri.parse(
-                              'https://matimcs.github.io/chilean-fantasy/privacy.html')),
+                              'https://chilean-fantasy.onrender.com/privacy')),
                       ),
                     ],
                   ),

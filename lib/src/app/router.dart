@@ -7,14 +7,20 @@ import '../features/leagues/add_league_screen.dart';
 import '../features/leagues/league_home_screen.dart';
 import '../features/shell/shell_screen.dart';
 import '../features/players/player_detail_screen.dart';
+import '../features/profile/profile_screen.dart';
+import '../features/support/support_screen.dart';
+import '../features/legal/legal_screen.dart';
 
 class AppRoutes {
   static const landing = '/landing';
   static const login = '/login';
   static const signup = '/signup';
+  static const shell = '/';
+  static const profile = '/profile';
+  static const support = '/support';
+  static const legal = '/legal';
   static const addLeague = '/add-league';
   static const leagueHome = '/league-home';
-  static const shell = '/';
   static const playerDetail = '/player';
 }
 
@@ -40,6 +46,21 @@ class AppRouter {
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (_) => const SignupScreen(),
+        );
+      case AppRoutes.profile:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const ProfileScreen(),
+        );
+      case AppRoutes.support:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const SupportScreen(),
+        );
+      case AppRoutes.legal:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const LegalScreen(),
         );
       case AppRoutes.addLeague:
         return MaterialPageRoute<void>(

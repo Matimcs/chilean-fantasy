@@ -41,14 +41,14 @@ class LandingScreen extends StatelessWidget {
                 _PrimaryCta(
                   label: 'Crear Cuenta',
                   onPressed: () => Navigator.of(context).pushNamed(
-                    AppRoutes.addLeague,
+                    AppRoutes.signup,
                   ),
                 ),
                 const SizedBox(height: 10),
                 _SecondaryCta(
                   label: 'Ya tengo cuenta',
                   onPressed: () => Navigator.of(context).pushNamed(
-                    AppRoutes.addLeague,
+                    AppRoutes.login,
                   ),
                 ),
                 const SizedBox(height: 12),

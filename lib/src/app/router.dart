@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../features/auth/login_screen.dart';
+import '../features/auth/signup_screen.dart';
 import '../features/landing/landing_screen.dart';
 import '../features/leagues/add_league_screen.dart';
 import '../features/leagues/league_home_screen.dart';
@@ -8,6 +10,8 @@ import '../features/players/player_detail_screen.dart';
 
 class AppRoutes {
   static const landing = '/landing';
+  static const login = '/login';
+  static const signup = '/signup';
   static const addLeague = '/add-league';
   static const leagueHome = '/league-home';
   static const shell = '/';
@@ -26,6 +30,16 @@ class AppRouter {
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (_) => const LandingScreen(),
+        );
+      case AppRoutes.login:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const LoginScreen(),
+        );
+      case AppRoutes.signup:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const SignupScreen(),
         );
       case AppRoutes.addLeague:
         return MaterialPageRoute<void>(
@@ -78,4 +92,3 @@ class AppRouter {
     );
   }
 }
-

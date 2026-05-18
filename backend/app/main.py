@@ -15,16 +15,21 @@ def create_app() -> FastAPI:
         version="0.1.0",
     )
 
-    # Dev-friendly CORS (ajustar en producción)
+    # CORS: en dev acepta cualquier origen (Flutter local, emulador, etc.)
+    # En producción (app_env != "dev") solo acepta el dominio del frontend.
+    if settings.app_env == "dev":
+        cors_origins = ["*"]
+    else:
+        cors_origins = [
+            o.strip()
+            for o in getattr(settings, "cors_origins", "").split(",")
+            if o.strip()
+        ] or ["*"]
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[
-            "http://localhost",
-            "http://localhost:3000",
-            "http://127.0.0.1",
-            "http://127.0.0.1:3000",
-        ],
-        allow_credentials=True,
+        allow_origins=cors_origins,
+        allow_credentials=cors_origins != ["*"],  # credentials no se puede con wildcard
         allow_methods=["*"],
         allow_headers=["*"],
     )

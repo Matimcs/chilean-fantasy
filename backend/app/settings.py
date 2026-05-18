@@ -17,6 +17,13 @@ class Settings(BaseSettings):
     # Admin (para disparar sync jobs sin exponerlos públicamente)
     admin_key: str = ""  # env: ADMIN_KEY
 
+    # Supabase Auth
+    supabase_url: str = ""           # ej: https://xxxx.supabase.co
+    supabase_jwt_secret: str = ""    # Project Settings → API → JWT Secret
+
+    # CORS (solo relevante en producción; separar varios orígenes con coma)
+    cors_origins: str = ""           # ej: https://mifrontend.com,https://api.mifrontend.com
+
     google_play_service_account_json: str = ""
     google_play_package_name: str = ""
 

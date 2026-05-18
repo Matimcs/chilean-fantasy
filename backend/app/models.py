@@ -12,6 +12,8 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # UUID del usuario en Supabase Auth (se rellena al primer login)
+    supabase_uid: Mapped[str | None] = mapped_column(String(36), unique=True, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC)
     )
@@ -339,12 +341,12 @@ class Scores365PlayerPrice(Base):
 
 
 # ----------------------------
-# 365Scores — standings “tal cual” (para test / ingest exacto)
+# 365Scores — standings “tal cual” v2 (con payload JSON completo)
 # ----------------------------
 
 
-class Scores365StandingsSnapshot(Base):
-    __tablename__ = "standings_365scores_snapshots"
+class Standings365ScoresSnapshot(Base):
+    __tablename__ = “standings_365scores_snapshots”
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     url: Mapped[str] = mapped_column(String(500))
@@ -355,20 +357,20 @@ class Scores365StandingsSnapshot(Base):
     )
 
 
-class Scores365StandingsRow(Base):
-    __tablename__ = "standings_365scores_rows"
+class Standings365ScoresRow(Base):
+    __tablename__ = “standings_365scores_rows”
     __table_args__ = (
-        UniqueConstraint("snapshot_id", "rank", name="uq_365scores_snapshot_rank"),
+        UniqueConstraint(“snapshot_id”, “rank”, name=”uq_365scores_snapshot_rank”),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    snapshot_id: Mapped[int] = mapped_column(ForeignKey("standings_365scores_snapshots.id"))
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey(“standings_365scores_snapshots.id”))
 
     rank: Mapped[int] = mapped_column(Integer)
     name: Mapped[str] = mapped_column(String(160))
     logo_url: Mapped[str | None] = mapped_column(String(800), nullable=True)
     played: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    goals: Mapped[str | None] = mapped_column(String(40), nullable=True)  # ej: "0:0"
+    goals: Mapped[str | None] = mapped_column(String(40), nullable=True)  # ej: “0:0”
     goal_diff: Mapped[str | None] = mapped_column(String(20), nullable=True)
     points: Mapped[int | None] = mapped_column(Integer, nullable=True)
     wins: Mapped[int | None] = mapped_column(Integer, nullable=True)

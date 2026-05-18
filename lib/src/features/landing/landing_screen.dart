@@ -1,6 +1,8 @@
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/router.dart';
 
@@ -52,12 +54,31 @@ class LandingScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  'Al continuar, aceptas nuestros Términos y Política de Privacidad',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: cs.onSurface.withValues(alpha: 0.6),
+                Text.rich(
+                  TextSpan(
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: cs.onSurface.withValues(alpha: 0.6),
+                        ),
+                    children: [
+                      const TextSpan(text: 'Al continuar, aceptas nuestros '),
+                      TextSpan(
+                        text: 'Términos',
+                        style: TextStyle(color: cs.primary),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () => launchUrl(Uri.parse(
+                              'https://matimcs.github.io/chilean-fantasy/terms.html')),
                       ),
+                      const TextSpan(text: ' y '),
+                      TextSpan(
+                        text: 'Política de Privacidad',
+                        style: TextStyle(color: cs.primary),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () => launchUrl(Uri.parse(
+                              'https://matimcs.github.io/chilean-fantasy/privacy.html')),
+                      ),
+                    ],
+                  ),
+                  textAlign: TextAlign.center,
                 ),
               ],
             ),
@@ -280,11 +301,11 @@ class _StatsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: const [
-        Expanded(child: _StatCard(value: '50K+', label: 'Jugadores')),
+        Expanded(child: _StatCard(value: '500+', label: 'Jugadores')),
         SizedBox(width: 10),
-        Expanded(child: _StatCard(value: '18', label: 'Equipos')),
+        Expanded(child: _StatCard(value: '16', label: 'Equipos')),
         SizedBox(width: 10),
-        Expanded(child: _StatCard(value: '\$5M', label: 'En premios')),
+        Expanded(child: _StatCard(value: '100%', label: 'Gratis')),
       ],
     );
   }

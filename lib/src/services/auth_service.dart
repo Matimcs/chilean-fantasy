@@ -36,13 +36,17 @@ class AuthService {
   // ── Google OAuth ─────────────────────────────────────────────────────────
 
   /// Abre el browser para login con Google.
-  /// En móvil redirige de vuelta a la app vía deep link.
-  /// En Windows abre el browser y el usuario vuelve manualmente (por ahora).
-  Future<bool> signInWithGoogle() =>
-      _client.auth.signInWithOAuth(
-        OAuthProvider.google,
-        redirectTo: 'io.chileanfantasy://login-callback',
-      );
+  /// En móvil redirige vía deep link; en Windows usa localhost.
+  Future<bool> signInWithGoogle() {
+    // En desktop (Windows/macOS/Linux) supabase_flutter escucha en localhost
+    // automáticamente. En mobile usamos el deep link.
+    const isDesktop = bool.fromEnvironment('dart.library.io') &&
+        !bool.fromEnvironment('dart.library.html');
+    return _client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: isDesktop ? null : 'io.chileanfantasy://login-callback',
+    );
+  }
 
   // ── Cerrar sesión ────────────────────────────────────────────────────────
 

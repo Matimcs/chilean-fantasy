@@ -34,7 +34,7 @@ class MyTeamScreen extends StatelessWidget {
               leading: const Icon(Icons.shield_outlined),
               title: Text(team.name),
               subtitle: Text(
-                'Puntos: ${c.myPoints} · Gastado: ${c.spent} · Disponible: ${c.remaining}',
+                'Puntos: ${c.myPoints} · Gastado: \$${c.spent.toStringAsFixed(2)}M · Disponible: \$${c.remaining.toStringAsFixed(2)}M',
               ),
             ),
           ),

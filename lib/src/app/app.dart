@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../data/api_sports_repository.dart';
+import '../data/api_sports_repository.dart' show FallbackFantasyRepository;
 import '../data/backend_repository.dart';
-import '../data/mock_repository.dart';
+import '../data/mock_repository.dart' show FantasyRepository;
 import '../services/auth_service.dart';
 import '../state/fantasy_controller.dart';
 import 'app_frame.dart';
@@ -40,28 +40,23 @@ class _ChileanFantasyAppState extends State<ChileanFantasyApp> {
 
   @override
   Widget build(BuildContext context) {
-    const apiKey = String.fromEnvironment('APISPORTS_KEY');
-    const season = int.fromEnvironment('APISPORTS_SEASON', defaultValue: 2026);
-    const leagueId =
-        int.fromEnvironment('APISPORTS_LEAGUE_ID', defaultValue: 0);
-    final officialEnabled = apiKey.trim().isNotEmpty;
-    const backendUrl = String.fromEnvironment('BACKEND_URL');
-    final backendEnabled = backendUrl.trim().isNotEmpty;
+    // URL del backend (Render). run_windows.bat pasa el valor real vía --dart-define.
+    // El defaultValue funciona como fallback para runs directos desde VS Code.
+    // FallbackFantasyRepository captura errores de red y cae a mock.
+    const backendUrl = String.fromEnvironment(
+      'BACKEND_URL',
+      defaultValue: 'https://chilean-fantasy.onrender.com',
+    );
 
     return MultiProvider(
       providers: [
         Provider<FantasyRepository>(
           create: (_) {
-            if (backendEnabled) {
-              return BackendFantasyRepository(baseUrl: backendUrl);
-            }
-            if (!officialEnabled) return MockFantasyRepository();
-            final api = ApiSportsFantasyRepository(
-              apiKey: apiKey,
-              season: season,
-              leagueId: leagueId == 0 ? null : leagueId,
+            // Siempre intenta el backend (localhost o URL explícita).
+            // Si falla (no corre el servidor), cae automáticamente a mock.
+            return FallbackFantasyRepository(
+              primary: BackendFantasyRepository(baseUrl: backendUrl),
             );
-            return FallbackFantasyRepository(primary: api, fallback: MockFantasyRepository());
           },
         ),
         ChangeNotifierProvider<FantasyController>(

@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app/router.dart';
 import '../../services/auth_service.dart';
 import '../home/home_screen.dart';
-import '../standings/standings_screen.dart';
-import '../fixtures/fixtures_screen.dart';
+import '../ideal11/ideal11_screen.dart';
+import '../leagues/add_league_screen.dart' show AddLeagueScreen;
 import '../players/players_screen.dart';
-import '../team/my_team_screen.dart';
 
 class ShellScreen extends StatefulWidget {
   final int initialIndex;
@@ -21,58 +19,36 @@ class _ShellScreenState extends State<ShellScreen> {
   late int _index;
 
   static const _tabs = <_TabSpec>[
-    _TabSpec(label: 'Inicio', icon: Icons.home_outlined, screen: HomeScreen()),
-    _TabSpec(label: 'Tabla', icon: Icons.leaderboard_outlined, screen: StandingsScreen()),
-    _TabSpec(label: 'Fechas', icon: Icons.calendar_month_outlined, screen: FixturesScreen()),
-    _TabSpec(label: 'Jugadores', icon: Icons.people_alt_outlined, screen: PlayersScreen()),
-    _TabSpec(label: 'Mi Equipo', icon: Icons.shield_outlined, screen: MyTeamScreen()),
+    _TabSpec(label: 'Inicio',    icon: Icons.home_outlined,          screen: HomeScreen()),
+    _TabSpec(label: 'Ligas',     icon: Icons.emoji_events_outlined,  screen: AddLeagueScreen()),
+    _TabSpec(label: 'Mercado',   icon: Icons.storefront_outlined,    screen: PlayersScreen()),
+    _TabSpec(label: '11 Ideal',  icon: Icons.sports_soccer_outlined, screen: Ideal11Screen()),
   ];
 
   @override
   void initState() {
     super.initState();
-    final idx = widget.initialIndex.clamp(0, _tabs.length - 1);
-    _index = idx;
-  }
-
-  void _goTo(int i) {
-    setState(() => _index = i);
-    Navigator.of(context).pop(); // cierra drawer
-  }
-
-  Future<void> _signOut() async {
-    Navigator.of(context).pop();
-    await AuthService.instance.signOut();
-    // app.dart escucha onAuthStateChange y navega a landing
+    _index = widget.initialIndex.clamp(0, _tabs.length - 1);
   }
 
   @override
   Widget build(BuildContext context) {
     final tab = _tabs[_index];
-    final cs = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(tab.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-        // Hamburger abre el drawer automáticamente
         actions: [
           _NotificationBell(),
           const SizedBox(width: 8),
         ],
       ),
-      drawer: const _AppDrawer(),
+      drawer: _AppDrawer(onTabSelected: (i) => setState(() => _index = i)),
       body: IndexedStack(
         index: _index,
         children: _tabs.map((t) => t.screen).toList(),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: [
-          for (final t in _tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
-        ],
-      ),
+      // Sin barra inferior — la navegación va solo por el Drawer
     );
   }
 }
@@ -82,7 +58,8 @@ class _ShellScreenState extends State<ShellScreen> {
 // ─────────────────────────────────────────────
 
 class _AppDrawer extends StatelessWidget {
-  const _AppDrawer();
+  final void Function(int) onTabSelected;
+  const _AppDrawer({required this.onTabSelected});
 
   @override
   Widget build(BuildContext context) {
@@ -99,9 +76,9 @@ class _AppDrawer extends StatelessWidget {
       child: SafeArea(
         child: Column(
           children: [
-            // ── Header con avatar ──────────────────────────────
+            // ── Header con avatar (fijo arriba) ────────────────
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 20, 12, 8),
               child: Row(
                 children: [
                   _Avatar(url: avatar, name: name),
@@ -132,7 +109,6 @@ class _AppDrawer extends StatelessWidget {
                       ],
                     ),
                   ),
-                  // Botón editar perfil
                   IconButton(
                     icon: Icon(Icons.edit_outlined, size: 18, color: cs.primary),
                     tooltip: 'Editar perfil',
@@ -144,61 +120,113 @@ class _AppDrawer extends StatelessWidget {
                 ],
               ),
             ),
-
-            Divider(color: cs.outline.withValues(alpha: 0.5)),
-            const SizedBox(height: 8),
-
-            // ── Items de navegación ────────────────────────────
-            _DrawerItem(
-              icon: Icons.home_outlined,
-              label: 'Inicio',
-              onTap: () {
-                Navigator.of(context).pop();
-                // El shell ya maneja el índice via bottomNav
-              },
-            ),
-            _DrawerItem(
-              icon: Icons.emoji_events_outlined,
-              label: 'Mis ligas',
-              onTap: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pushNamed(AppRoutes.addLeague);
-              },
-            ),
-            _DrawerItem(
-              icon: Icons.person_outline,
-              label: 'Mi perfil',
-              onTap: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pushNamed(AppRoutes.profile);
-              },
-            ),
-
-            const SizedBox(height: 8),
-            Divider(color: cs.outline.withValues(alpha: 0.5)),
-            const SizedBox(height: 8),
-
-            _DrawerItem(
-              icon: Icons.help_outline,
-              label: 'Soporte y ayuda',
-              onTap: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pushNamed(AppRoutes.support);
-              },
-            ),
-            _DrawerItem(
-              icon: Icons.privacy_tip_outlined,
-              label: 'Privacidad y Términos',
-              onTap: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).pushNamed(AppRoutes.legal);
-              },
-            ),
-
-            const Spacer(),
             Divider(color: cs.outline.withValues(alpha: 0.5)),
 
-            // ── Cerrar sesión ──────────────────────────────────
+            // ── Área scrolleable (items) ────────────────────────
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 4),
+
+                    // Navegación principal
+                    _DrawerItem(
+                      icon: Icons.home_outlined,
+                      label: 'Inicio',
+                      onTap: () { Navigator.of(context).pop(); onTabSelected(0); },
+                    ),
+                    _DrawerItem(
+                      icon: Icons.emoji_events_outlined,
+                      label: 'Mis ligas',
+                      onTap: () { Navigator.of(context).pop(); onTabSelected(1); },
+                    ),
+                    _DrawerItem(
+                      icon: Icons.storefront_outlined,
+                      label: 'Mercado',
+                      onTap: () { Navigator.of(context).pop(); onTabSelected(2); },
+                    ),
+                    _DrawerItem(
+                      icon: Icons.sports_soccer_outlined,
+                      label: '11 Ideal',
+                      onTap: () { Navigator.of(context).pop(); onTabSelected(3); },
+                    ),
+                    _DrawerItem(
+                      icon: Icons.calendar_month_outlined,
+                      label: 'Calendario',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        Navigator.of(context).pushNamed(AppRoutes.calendario);
+                      },
+                    ),
+
+                    const SizedBox(height: 4),
+                    Divider(color: cs.outline.withValues(alpha: 0.3)),
+                    const SizedBox(height: 4),
+
+                    // Próximamente
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Text(
+                        'PRÓXIMAMENTE',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.4,
+                          color: cs.onSurface.withValues(alpha: 0.35),
+                        ),
+                      ),
+                    ),
+                    _DrawerItem(
+                      icon: Icons.public_outlined,
+                      label: 'Ranking mundial',
+                      disabled: true,
+                      onTap: () {},
+                    ),
+                    _DrawerItem(
+                      icon: Icons.healing_outlined,
+                      label: 'Lesionados',
+                      disabled: true,
+                      onTap: () {},
+                    ),
+
+                    const SizedBox(height: 4),
+                    Divider(color: cs.outline.withValues(alpha: 0.3)),
+                    const SizedBox(height: 4),
+
+                    // Perfil / ajustes
+                    _DrawerItem(
+                      icon: Icons.person_outline,
+                      label: 'Mi perfil',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        Navigator.of(context).pushNamed(AppRoutes.profile);
+                      },
+                    ),
+                    _DrawerItem(
+                      icon: Icons.help_outline,
+                      label: 'Soporte y ayuda',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        Navigator.of(context).pushNamed(AppRoutes.support);
+                      },
+                    ),
+                    _DrawerItem(
+                      icon: Icons.privacy_tip_outlined,
+                      label: 'Privacidad y Términos',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        Navigator.of(context).pushNamed(AppRoutes.legal);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
+            ),
+
+            // ── Cerrar sesión (fijo abajo) ──────────────────────
+            Divider(color: cs.outline.withValues(alpha: 0.5)),
             _DrawerItem(
               icon: Icons.logout,
               label: 'Cerrar sesión',
@@ -208,13 +236,17 @@ class _AppDrawer extends StatelessWidget {
                 await AuthService.instance.signOut();
               },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
           ],
         ),
       ),
     );
   }
 }
+
+// ─────────────────────────────────────────────
+// Avatar
+// ─────────────────────────────────────────────
 
 class _Avatar extends StatelessWidget {
   final String? url;
@@ -241,26 +273,36 @@ class _Avatar extends StatelessWidget {
   }
 }
 
+// ─────────────────────────────────────────────
+// Drawer item
+// ─────────────────────────────────────────────
+
 class _DrawerItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
   final Color? color;
+  final bool disabled;
   const _DrawerItem({
     required this.icon,
     required this.label,
     required this.onTap,
     this.color,
+    this.disabled = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final c = color ?? cs.onSurface;
+    final c = disabled
+        ? cs.onSurface.withValues(alpha: 0.3)
+        : (color ?? cs.onSurface);
     return ListTile(
+      dense: true,
       leading: Icon(icon, color: c, size: 22),
       title: Text(label, style: TextStyle(color: c, fontWeight: FontWeight.w600)),
-      onTap: onTap,
+      onTap: disabled ? null : onTap,
+      enabled: !disabled,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       horizontalTitleGap: 8,
     );
@@ -274,32 +316,19 @@ class _DrawerItem extends StatelessWidget {
 class _NotificationBell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    // Por ahora sin notificaciones reales — badge oculto
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        IconButton(
-          icon: const Icon(Icons.notifications_outlined),
-          tooltip: 'Notificaciones',
-          onPressed: () {
-            showModalBottomSheet(
-              context: context,
-              backgroundColor: const Color(0xFF0D1220),
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
-              builder: (_) => const _NotificationsSheet(),
-            );
-          },
-        ),
-        // Badge (se muestra cuando haya notifs)
-        // Positioned(
-        //   top: 8, right: 8,
-        //   child: Container(width:8,height:8,
-        //     decoration: BoxDecoration(color: Colors.redAccent, shape: BoxShape.circle)),
-        // ),
-      ],
+    return IconButton(
+      icon: const Icon(Icons.notifications_outlined),
+      tooltip: 'Notificaciones',
+      onPressed: () {
+        showModalBottomSheet(
+          context: context,
+          backgroundColor: const Color(0xFF0D1220),
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          builder: (_) => const _NotificationsSheet(),
+        );
+      },
     );
   }
 }
@@ -316,7 +345,8 @@ class _NotificationsSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 40, height: 4,
+            width: 40,
+            height: 4,
             decoration: BoxDecoration(
               color: cs.outline,
               borderRadius: BorderRadius.circular(2),
@@ -325,11 +355,13 @@ class _NotificationsSheet extends StatelessWidget {
           const SizedBox(height: 20),
           Row(
             children: [
-              Text('Notificaciones',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w800)),
+              Text(
+                'Notificaciones',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
             ],
           ),
           const SizedBox(height: 32),

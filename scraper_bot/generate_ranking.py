@@ -14,8 +14,15 @@ def generate_ranking():
     json_files = list(players_dir.glob("*.json"))
     print(f"Encontrados {len(json_files)} archivos JSON")
     
+    BASE_PRICE = 200_000
+    PRICE_PER_POINT = 10_000
+
+    def calc_price(pts: int) -> int:
+        """Misma fórmula que admin.bat: base + pts * 10K."""
+        return max(BASE_PRICE, BASE_PRICE + pts * PRICE_PER_POINT)
+
     players_data = []
-    
+
     for json_file in json_files:
         try:
             data = json.loads(json_file.read_text(encoding="utf-8"))
@@ -23,9 +30,10 @@ def generate_ranking():
             player_name = data.get("player_name", "Desconocido")
             pos = data.get("pos", "N/A")
             points_total = data.get("points_total", 0)
-            market_price_usd = data.get("market_price_usd", 0)
+            # Recalcular precio con la fórmula correcta (ignora el valor almacenado)
+            market_price_usd = calc_price(points_total)
             count = data.get("count", 0)
-            
+
             players_data.append({
                 "player_id": player_id,
                 "player_name": player_name,

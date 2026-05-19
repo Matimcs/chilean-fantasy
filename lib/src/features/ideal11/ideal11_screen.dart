@@ -140,7 +140,7 @@ class _Ideal11ScreenState extends State<Ideal11Screen> {
 // ─────────────────────────────────────────────────────────────
 
 class _Header extends StatelessWidget {
-  final int  totalPrice;
+  final double totalPrice;
   final bool empty;
   const _Header({required this.totalPrice, required this.empty});
 
@@ -164,7 +164,7 @@ class _Header extends StatelessWidget {
           textBaseline: TextBaseline.alphabetic,
           children: [
             Text(
-              '\$${totalPrice}M',
+              '\$${totalPrice.toStringAsFixed(2)}M',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 26,
@@ -829,7 +829,7 @@ class _StatCell extends StatelessWidget {
 
 class _SummaryCard extends StatelessWidget {
   final String formation;
-  final int    totalPrice;
+  final double totalPrice;
   final int    count;
 
   const _SummaryCard({
@@ -850,7 +850,7 @@ class _SummaryCard extends StatelessWidget {
                 value: '$count/11',
                 accent: FLC.green),
             const VerticalDivider(width: 1, color: Color(0x0DFFFFFF)),
-            _StatCell(label: 'Precio total', value: '\$${totalPrice}M'),
+            _StatCell(label: 'Precio total', value: '\$${totalPrice.toStringAsFixed(2)}M'),
             const VerticalDivider(width: 1, color: Color(0x0DFFFFFF)),
             _StatCell(label: 'Formación',    value: formation),
           ],

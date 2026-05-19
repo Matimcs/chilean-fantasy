@@ -99,7 +99,7 @@ class FantasyTeam {
   });
 
   double get spent => picks.fold(0.0, (sum, p) => sum + p.price);
-  int get remaining => budget - spent;
+  double get remaining => budget - spent;
   int get totalPoints => picks.fold(0, (sum, p) => sum + p.points);
 }
 

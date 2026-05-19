@@ -63,8 +63,8 @@ class FantasyController extends ChangeNotifier {
   bool isPicked(Player p) => (myTeam?.picks.any((x) => x.id == p.id) ?? false);
 
   int get budget => myTeam?.budget ?? 100;
-  int get spent => myTeam?.spent ?? 0;
-  int get remaining => myTeam?.remaining ?? (budget - spent);
+  double get spent => myTeam?.spent ?? 0.0;
+  double get remaining => myTeam?.remaining ?? (budget - spent);
   int get myPoints => myTeam?.totalPoints ?? 0;
 
   static const int maxSquadSize = 14; // 2 ARQ + 4 DEF + 4 VOL + 4 DEL (testing)

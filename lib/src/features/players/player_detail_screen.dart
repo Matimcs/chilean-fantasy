@@ -57,7 +57,7 @@ class PlayerDetailScreen extends StatelessWidget {
               leading: const Icon(Icons.info_outline),
               title: const Text('Presupuesto'),
               subtitle: Text(
-                'Disponible: ${c.remaining} · Gastado: ${c.spent} · Total: ${c.budget}',
+                'Disponible: \$${c.remaining.toStringAsFixed(2)}M · Gastado: \$${c.spent.toStringAsFixed(2)}M · Total: ${c.budget}',
               ),
             ),
           ),

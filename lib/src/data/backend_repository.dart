@@ -128,7 +128,7 @@ class BackendFantasyRepository implements FantasyRepository {
   /// Convierte market_price_usd (ej: 1_090_000) a millones (ej: 1.09).
   double _normalizePrice(num? usdValue) {
     if (usdValue == null || usdValue <= 0) return 0.2;
-    return (usdValue / 1_000_000 * 100).round() / 100; // redondear a 2 decimales
+    return (usdValue / 1000000 * 100).round() / 100; // redondear a 2 decimales
   }
 
   PlayerPosition? _posFromBackend(String? s) {

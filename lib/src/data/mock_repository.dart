@@ -273,6 +273,41 @@ class MockFantasyRepository implements FantasyRepository {
         price: 10,
         points: 17,
       ),
+      // Volante extra para cubrir formación 3-5-2
+      Player(
+        id: 'p16',
+        name: 'Felipe Mora',
+        team: _t('colo'),
+        position: PlayerPosition.volante,
+        price: 11,
+        points: 20,
+      ),
+      // Defensas extra para cubrir formación 4-3-3 / 5-3-2
+      Player(
+        id: 'p13',
+        name: 'Benjamín Kuscevic',
+        team: _t('colo'),
+        position: PlayerPosition.defensa,
+        price: 9,
+        points: 13,
+      ),
+      Player(
+        id: 'p14',
+        name: 'Emilio Amor',
+        team: _t('colo'),
+        position: PlayerPosition.defensa,
+        price: 8,
+        points: 10,
+      ),
+      // Arquero adicional
+      Player(
+        id: 'p15',
+        name: 'Sebastián Pérez',
+        team: _t('nublense'),
+        position: PlayerPosition.arquero,
+        price: 7,
+        points: 9,
+      ),
     ];
   }
 

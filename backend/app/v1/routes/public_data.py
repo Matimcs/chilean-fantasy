@@ -153,20 +153,33 @@ def players_latest(round: int = 1):
             parts = _norm(r.player_name).split()
             if parts:
                 surname = parts[-1]
-                # Si hay colisión de apellido, conservar el de mayor puntaje
                 existing = ranking_by_surname.get(surname)
                 if existing is None or r.points_total > existing.points_total:
                     ranking_by_surname[surname] = r
+
+        # Lookup 4: por prefijo de nombre normalizado (≥2 palabras)
+        # Cubre casos donde squad guarda solo nombre(s) sin apellido, ej. "Jean David" → "Jean David Meneses"
+        ranking_by_prefix: dict = {}
+        for r in ranking_rows:
+            parts = _norm(r.player_name).split()
+            for i in range(2, len(parts)):
+                prefix = " ".join(parts[:i])
+                existing = ranking_by_prefix.get(prefix)
+                if existing is None or r.points_total > existing.points_total:
+                    ranking_by_prefix[prefix] = r
 
         def _get_ranking(name: str):
             norm = _norm(name)
             result = ranking_by_name.get(name) or ranking_by_norm.get(norm)
             if result is not None:
                 return result
-            # Fallback por apellido: solo aplicar si el nombre del squad es una sola palabra
             parts = norm.split()
             if len(parts) == 1:
+                # Fallback por apellido
                 return ranking_by_surname.get(parts[0])
+            else:
+                # Fallback por prefijo (nombre sin apellido)
+                return ranking_by_prefix.get(norm)
             return None
 
         # map team provider_id -> team info

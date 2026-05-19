@@ -157,12 +157,10 @@ def players_latest(round: int = 1):
 
         DEFAULT_PRICE = 200_000
 
-        # Solo devolver jugadores que tienen datos de ranking (igual que admin.bat)
+        # Devolver todos los jugadores; los sin ranking quedan con precio/puntos base
         result = []
         for p in players:
             r = _get_ranking(p.name)
-            if r is None:
-                continue
             result.append({
                 "team": {
                     "id": p.team_provider_id,
@@ -178,8 +176,8 @@ def players_latest(round: int = 1):
                 "team_url": p.team_url,
                 "squad_url": p.squad_url,
                 "player_url": p.player_url,
-                "price": r.market_price_usd,
-                "points": r.points_total,
+                "price": (r.market_price_usd if r else DEFAULT_PRICE),
+                "points": (r.points_total if r else 0),
             })
 
         return {

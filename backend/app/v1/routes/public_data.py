@@ -1,3 +1,5 @@
+import unicodedata
+
 from fastapi import APIRouter, HTTPException
 
 from ...cache import TTLCache
@@ -133,9 +135,19 @@ def players_latest(round: int = 1):
             select(Scores365Player).where(Scores365Player.snapshot_id == snap.id)
         ).scalars().all()
 
+        def _norm(s: str) -> str:
+            """Normaliza: minúsculas, sin tildes, sin espacios dobles."""
+            nfkd = unicodedata.normalize("NFKD", s)
+            return "".join(c for c in nfkd if not unicodedata.combining(c)).lower().strip()
+
         # Ranking calculado por el scraper de minutos (puntos y precio reales)
         ranking_rows = db.execute(select(Scores365PlayerRanking)).scalars().all()
-        ranking_by_name = {r.player_name: r for r in ranking_rows}
+        # Doble lookup: exacto y normalizado (para cubrir diferencias de tilde)
+        ranking_by_name: dict = {r.player_name: r for r in ranking_rows}
+        ranking_by_norm: dict = {_norm(r.player_name): r for r in ranking_rows}
+
+        def _get_ranking(name: str):
+            return ranking_by_name.get(name) or ranking_by_norm.get(_norm(name))
 
         # map team provider_id -> team info
         team_rows = db.execute(
@@ -164,8 +176,8 @@ def players_latest(round: int = 1):
                     "team_url": p.team_url,
                     "squad_url": p.squad_url,
                     "player_url": p.player_url,
-                    "price": (ranking_by_name[p.name].market_price_usd if p.name in ranking_by_name else DEFAULT_PRICE),
-                    "points": (ranking_by_name[p.name].points_total if p.name in ranking_by_name else 0),
+                    "price": (_get_ranking(p.name).market_price_usd if _get_ranking(p.name) else DEFAULT_PRICE),
+                    "points": (_get_ranking(p.name).points_total if _get_ranking(p.name) else 0),
                 }
                 for p in players
             ],

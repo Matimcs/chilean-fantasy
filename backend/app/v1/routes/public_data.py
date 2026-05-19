@@ -157,12 +157,17 @@ def players_latest(round: int = 1):
 
         DEFAULT_PRICE = 200_000
 
+        # POR/DEF/MED/DEL (ranking) → ARQ/DEF/VOL/DEL (app Flutter)
+        _POS_MAP = {"POR": "ARQ", "DEF": "DEF", "MED": "VOL", "DEL": "DEL"}
+
         # Solo jugadores que tienen archivo scrapeado en output/players (igual que admin.bat)
         result = []
         for p in players:
             r = _get_ranking(p.name)
             if r is None:
                 continue
+            # Priorizar posición del ranking (más precisa que la del squad scraper)
+            pos = _POS_MAP.get(r.pos or "", "") or p.position_group
             result.append({
                 "team": {
                     "id": p.team_provider_id,
@@ -172,7 +177,7 @@ def players_latest(round: int = 1):
                 "name": p.name,
                 "photo_url": p.photo_url,
                 "nationality": p.nationality,
-                "position_group": p.position_group,
+                "position_group": pos,
                 "position_detail": p.position_detail,
                 "shirt_number": p.shirt_number,
                 "team_url": p.team_url,

@@ -142,12 +142,32 @@ def players_latest(round: int = 1):
 
         # Ranking calculado por el scraper de minutos (puntos y precio reales)
         ranking_rows = db.execute(select(Scores365PlayerRanking)).scalars().all()
-        # Doble lookup: exacto y normalizado (para cubrir diferencias de tilde)
+        # Lookup 1: exacto
         ranking_by_name: dict = {r.player_name: r for r in ranking_rows}
+        # Lookup 2: normalizado (sin tildes, minúsculas)
         ranking_by_norm: dict = {_norm(r.player_name): r for r in ranking_rows}
+        # Lookup 3: por apellido (última palabra del nombre normalizado)
+        # Cubre casos donde squad guarda solo el apellido, ej. "Castellon" → "Gabriel Castellón"
+        ranking_by_surname: dict = {}
+        for r in ranking_rows:
+            parts = _norm(r.player_name).split()
+            if parts:
+                surname = parts[-1]
+                # Si hay colisión de apellido, conservar el de mayor puntaje
+                existing = ranking_by_surname.get(surname)
+                if existing is None or r.points_total > existing.points_total:
+                    ranking_by_surname[surname] = r
 
         def _get_ranking(name: str):
-            return ranking_by_name.get(name) or ranking_by_norm.get(_norm(name))
+            norm = _norm(name)
+            result = ranking_by_name.get(name) or ranking_by_norm.get(norm)
+            if result is not None:
+                return result
+            # Fallback por apellido: solo aplicar si el nombre del squad es una sola palabra
+            parts = norm.split()
+            if len(parts) == 1:
+                return ranking_by_surname.get(parts[0])
+            return None
 
         # map team provider_id -> team info
         team_rows = db.execute(

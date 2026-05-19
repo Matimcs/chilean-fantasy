@@ -23,7 +23,7 @@ class Player {
   final String name;
   final Team team;
   final PlayerPosition position;
-  final int price; // en “créditos”
+  final double price; // en millones de USD (ej: 1.09 = $1.09M)
   final int points;
 
   const Player({
@@ -98,7 +98,7 @@ class FantasyTeam {
     required this.picks,
   });
 
-  int get spent => picks.fold(0, (sum, p) => sum + p.price);
+  double get spent => picks.fold(0.0, (sum, p) => sum + p.price);
   int get remaining => budget - spent;
   int get totalPoints => picks.fold(0, (sum, p) => sum + p.points);
 }

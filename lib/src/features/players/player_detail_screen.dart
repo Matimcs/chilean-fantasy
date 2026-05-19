@@ -42,7 +42,7 @@ class PlayerDetailScreen extends StatelessWidget {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      _StatChip(label: 'Precio', value: '${p.price}'),
+                      _StatChip(label: 'Precio', value: '\$${p.price.toStringAsFixed(2)}M'),
                       const SizedBox(width: 8),
                       _StatChip(label: 'Puntos', value: '${p.points}'),
                     ],

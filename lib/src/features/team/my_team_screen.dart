@@ -54,7 +54,7 @@ class MyTeamScreen extends StatelessWidget {
               child: ListTile(
                 title: Text(p.name),
                 subtitle: Text(
-                  '${p.team.shortName} · ${_pos(p.position)} · Precio ${p.price} · Pts ${p.points}',
+                  '${p.team.shortName} · ${_pos(p.position)} · \$${p.price.toStringAsFixed(2)}M · Pts ${p.points}',
                 ),
                 trailing: IconButton(
                   tooltip: 'Quitar',

@@ -86,10 +86,10 @@ class ApiSportsFantasyRepository implements FantasyRepository {
     return PlayerPosition.volante;
   }
 
-  int _estimatePrice(int points) {
+  double _estimatePrice(int points) {
     // Precio “fantasy” inventado pero estable: 6..15 aprox.
     final p = 6 + (points / 8).round();
-    return p.clamp(6, 15);
+    return p.clamp(6, 15).toDouble();
   }
 
   int _estimatePoints(Map<String, dynamic> stats) {
@@ -223,19 +223,45 @@ class ApiSportsFantasyRepository implements FantasyRepository {
   }
 }
 
-/// Wrapper: intenta el repositorio oficial y, si falla, vuelve a Mock.
+/// Wrapper: intenta el repositorio principal y, si falla, devuelve datos de
+/// error obvios (nombre "ERROR") para que sea inmediatamente visible en la UI.
 class FallbackFantasyRepository implements FantasyRepository {
-  FallbackFantasyRepository({required this.primary, required this.fallback});
+  FallbackFantasyRepository({required this.primary, FantasyRepository? fallback})
+      : fallback = fallback;
 
   final FantasyRepository primary;
-  final FantasyRepository fallback;
+  final FantasyRepository? fallback;
+
+  static const _errorTeam = Team(
+    id: 'error',
+    name: 'ERROR',
+    shortName: 'ERR',
+    logoUrl: null,
+  );
+
+  static Player _errorPlayer(int index, PlayerPosition pos) => Player(
+        id: 'error-$index',
+        name: 'ERROR',
+        team: _errorTeam,
+        position: pos,
+        price: 0.0,
+        points: 0,
+      );
+
+  static List<Player> _errorPlayers() => [
+        for (int i = 0; i < 2; i++) _errorPlayer(i, PlayerPosition.arquero),
+        for (int i = 2; i < 7; i++) _errorPlayer(i, PlayerPosition.defensa),
+        for (int i = 7; i < 12; i++) _errorPlayer(i, PlayerPosition.volante),
+        for (int i = 12; i < 16; i++) _errorPlayer(i, PlayerPosition.delantero),
+      ];
 
   @override
   Future<List<Fixture>> getFixtures() async {
     try {
       return await primary.getFixtures();
     } catch (_) {
-      return fallback.getFixtures();
+      if (fallback != null) return fallback!.getFixtures();
+      return const <Fixture>[];
     }
   }
 
@@ -244,7 +270,12 @@ class FallbackFantasyRepository implements FantasyRepository {
     try {
       return await primary.getMyTeam();
     } catch (_) {
-      return fallback.getMyTeam();
+      return FantasyTeam(
+        id: 'error',
+        name: 'ERROR',
+        budget: 0,
+        picks: _errorPlayers().take(5).toList(),
+      );
     }
   }
 
@@ -253,7 +284,7 @@ class FallbackFantasyRepository implements FantasyRepository {
     try {
       return await primary.getPlayers();
     } catch (_) {
-      return fallback.getPlayers();
+      return _errorPlayers();
     }
   }
 
@@ -262,7 +293,8 @@ class FallbackFantasyRepository implements FantasyRepository {
     try {
       return await primary.getStandings();
     } catch (_) {
-      return fallback.getStandings();
+      if (fallback != null) return fallback!.getStandings();
+      return const <StandingRow>[];
     }
   }
 }

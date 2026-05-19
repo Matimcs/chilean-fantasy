@@ -682,7 +682,7 @@ class _PlayerTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${p.team.shortName} · ${_pos(p.position)} · Precio ${p.price}',
+                  '${p.team.shortName} · ${_pos(p.position)} · \$${p.price.toStringAsFixed(2)}M',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: cs.onSurface.withValues(alpha: 0.65),
                       ),

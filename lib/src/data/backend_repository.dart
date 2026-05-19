@@ -125,12 +125,10 @@ class BackendFantasyRepository implements FantasyRepository {
     );
   }
 
-  /// Convierte market_price_usd (ej: 3_790_000) a unidades fantasy (ej: 38).
-  /// Escala: USD / 100.000, mínimo 2 (precio base = 200K), máximo 999.
-  int _normalizePrice(num? usdValue) {
-    if (usdValue == null || usdValue <= 0) return 2;
-    final units = (usdValue / 100000).round();
-    return units.clamp(2, 999);
+  /// Convierte market_price_usd (ej: 1_090_000) a millones (ej: 1.09).
+  double _normalizePrice(num? usdValue) {
+    if (usdValue == null || usdValue <= 0) return 0.2;
+    return (usdValue / 1_000_000 * 100).round() / 100; // redondear a 2 decimales
   }
 
   PlayerPosition? _posFromBackend(String? s) {

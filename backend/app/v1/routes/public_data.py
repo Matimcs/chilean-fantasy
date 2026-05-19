@@ -9,7 +9,7 @@ from ...models import (
     Scores365StandingsSnapshot,
     Scores365Player,
     Scores365SquadsSnapshot,
-    Scores365PlayerPrice,
+    Scores365PlayerRanking,
     TeamOfficial,
 )
 from sqlalchemy import select
@@ -133,19 +133,17 @@ def players_latest(round: int = 1):
             select(Scores365Player).where(Scores365Player.snapshot_id == snap.id)
         ).scalars().all()
 
-        price_rows = db.execute(
-            select(Scores365PlayerPrice).where(
-                Scores365PlayerPrice.snapshot_id == snap.id,
-                Scores365PlayerPrice.round == int(round),
-            )
-        ).scalars().all()
-        price_by_key = {r.player_key: r for r in price_rows}
+        # Ranking calculado por el scraper de minutos (puntos y precio reales)
+        ranking_rows = db.execute(select(Scores365PlayerRanking)).scalars().all()
+        ranking_by_name = {r.player_name: r for r in ranking_rows}
 
-        # map team id -> team info (from teams table)
+        # map team provider_id -> team info
         team_rows = db.execute(
             select(TeamOfficial).where(TeamOfficial.provider == "365scores")
         ).scalars().all()
         team_by_pid = {t.provider_team_id: t for t in team_rows}
+
+        DEFAULT_PRICE = 200_000
 
         return {
             "source": "scores365",
@@ -166,11 +164,8 @@ def players_latest(round: int = 1):
                     "team_url": p.team_url,
                     "squad_url": p.squad_url,
                     "player_url": p.player_url,
-                    "price": (
-                        price_by_key.get(f"{p.team_provider_id}|{p.name.strip()}|{(p.shirt_number or '').strip()}").market_value_eur
-                        if price_by_key.get(f"{p.team_provider_id}|{p.name.strip()}|{(p.shirt_number or '').strip()}")
-                        else None
-                    ),
+                    "price": (ranking_by_name[p.name].market_price_usd if p.name in ranking_by_name else DEFAULT_PRICE),
+                    "points": (ranking_by_name[p.name].points_total if p.name in ranking_by_name else 0),
                 }
                 for p in players
             ],

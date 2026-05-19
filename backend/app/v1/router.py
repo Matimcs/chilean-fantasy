@@ -7,7 +7,7 @@ from .routes.config import router as config_router
 from .routes.admin_sync import router as admin_sync_router
 from .routes.admin_ingest import router as admin_ingest_router
 from .routes.admin_ingest_squads import router as admin_ingest_squads_router
-from .routes.admin_ingest_prices import router as admin_ingest_prices_router
+from .routes.admin_ingest_rankings import router as admin_ingest_rankings_router
 
 router = APIRouter()
 
@@ -18,5 +18,5 @@ router.include_router(config_router, tags=["config"])
 router.include_router(admin_sync_router, tags=["admin"])
 router.include_router(admin_ingest_router, tags=["admin"])
 router.include_router(admin_ingest_squads_router, tags=["admin"])
-router.include_router(admin_ingest_prices_router, tags=["admin"])
+router.include_router(admin_ingest_rankings_router, tags=["admin"])
 

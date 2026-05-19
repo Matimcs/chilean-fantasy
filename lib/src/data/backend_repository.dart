@@ -20,9 +20,11 @@ class BackendFantasyRepository implements FantasyRepository {
     return Uri.parse('$_baseUrl$path').replace(queryParameters: q);
   }
 
+  static const _timeout = Duration(seconds: 20);
+
   @override
   Future<List<StandingRow>> getStandings() async {
-    final res = await _client.get(_uri('/v1/data/standings/latest'));
+    final res = await _client.get(_uri('/v1/data/standings/latest')).timeout(_timeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Backend error ${res.statusCode}');
     }
@@ -61,12 +63,16 @@ class BackendFantasyRepository implements FantasyRepository {
 
   @override
   Future<List<Player>> getPlayers() async {
-    final res = await _client.get(_uri('/v1/data/players/latest'));
+    final res = await _client.get(_uri('/v1/data/players/latest')).timeout(_timeout);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Backend error ${res.statusCode}');
     }
     final json = jsonDecode(res.body) as Map<String, dynamic>;
     final list = (json['players'] as List<dynamic>? ?? const []).cast<dynamic>();
+
+    if (list.isEmpty) {
+      throw Exception('Backend devolvió lista de jugadores vacía');
+    }
 
     return list.map((e) {
       final m = e as Map<String, dynamic>;
@@ -88,8 +94,8 @@ class BackendFantasyRepository implements FantasyRepository {
         name: (m['name'] as String?) ?? 'Jugador',
         team: team,
         position: pos,
-        price: (m['price'] as num?)?.toInt() ?? 10,
-        points: 0, // testeo
+        price: _normalizePrice(m['price'] as num?),
+        points: (m['points'] as num?)?.toInt() ?? 0,
       );
     }).toList();
   }
@@ -117,6 +123,14 @@ class BackendFantasyRepository implements FantasyRepository {
       budget: 100,
       picks: picks,
     );
+  }
+
+  /// Convierte market_price_usd (ej: 3_790_000) a unidades fantasy (ej: 38).
+  /// Escala: USD / 100.000, mínimo 2 (precio base = 200K), máximo 999.
+  int _normalizePrice(num? usdValue) {
+    if (usdValue == null || usdValue <= 0) return 2;
+    final units = (usdValue / 100000).round();
+    return units.clamp(2, 999);
   }
 
   PlayerPosition? _posFromBackend(String? s) {

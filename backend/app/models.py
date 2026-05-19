@@ -345,6 +345,22 @@ class Scores365PlayerPrice(Base):
 # ----------------------------
 
 
+class Scores365PlayerRanking(Base):
+    """Puntos y precio calculado por el scraper de minutos (sin Transfermarkt)."""
+    __tablename__ = "scores365_player_rankings"
+    __table_args__ = (UniqueConstraint("player_name", name="uq_ranking_player_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    player_name: Mapped[str] = mapped_column(String(160))
+    pos: Mapped[str | None] = mapped_column(String(8), nullable=True)   # POR/DEF/MED/DEL
+    points_total: Mapped[int] = mapped_column(Integer, default=0)
+    market_price_usd: Mapped[int] = mapped_column(Integer, default=200000)
+    matches_count: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC)
+    )
+
+
 class Standings365ScoresSnapshot(Base):
     __tablename__ = "standings_365scores_snapshots"
 

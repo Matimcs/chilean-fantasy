@@ -157,30 +157,35 @@ def players_latest(round: int = 1):
 
         DEFAULT_PRICE = 200_000
 
+        # Solo devolver jugadores que tienen datos de ranking (igual que admin.bat)
+        result = []
+        for p in players:
+            r = _get_ranking(p.name)
+            if r is None:
+                continue
+            result.append({
+                "team": {
+                    "id": p.team_provider_id,
+                    "name": (team_by_pid.get(p.team_provider_id).name if team_by_pid.get(p.team_provider_id) else None),
+                    "logo_url": (team_by_pid.get(p.team_provider_id).logo_url if team_by_pid.get(p.team_provider_id) else None),
+                },
+                "name": p.name,
+                "photo_url": p.photo_url,
+                "nationality": p.nationality,
+                "position_group": p.position_group,
+                "position_detail": p.position_detail,
+                "shirt_number": p.shirt_number,
+                "team_url": p.team_url,
+                "squad_url": p.squad_url,
+                "player_url": p.player_url,
+                "price": r.market_price_usd,
+                "points": r.points_total,
+            })
+
         return {
             "source": "scores365",
             "snapshot": {"id": snap.id, "standings_url": snap.standings_url, "as_of": snap.as_of.isoformat()},
-            "players": [
-                {
-                    "team": {
-                        "id": p.team_provider_id,
-                        "name": (team_by_pid.get(p.team_provider_id).name if team_by_pid.get(p.team_provider_id) else None),
-                        "logo_url": (team_by_pid.get(p.team_provider_id).logo_url if team_by_pid.get(p.team_provider_id) else None),
-                    },
-                    "name": p.name,
-                    "photo_url": p.photo_url,
-                    "nationality": p.nationality,
-                    "position_group": p.position_group,
-                    "position_detail": p.position_detail,
-                    "shirt_number": p.shirt_number,
-                    "team_url": p.team_url,
-                    "squad_url": p.squad_url,
-                    "player_url": p.player_url,
-                    "price": (_get_ranking(p.name).market_price_usd if _get_ranking(p.name) else DEFAULT_PRICE),
-                    "points": (_get_ranking(p.name).points_total if _get_ranking(p.name) else 0),
-                }
-                for p in players
-            ],
+            "players": result,
         }
 
 

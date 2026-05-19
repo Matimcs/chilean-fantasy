@@ -464,7 +464,7 @@ class _PlayerToken extends StatelessWidget {
     final sn = _lastName(player.name);
 
     // Colores del equipo para el fondo del círculo
-    final tc = TeamCrest.teamColors(player.team.shortName);
+    final tc = TeamCrest.teamColors(player.team.name);
 
     return SizedBox(
       width: 72,

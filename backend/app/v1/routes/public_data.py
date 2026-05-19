@@ -207,7 +207,7 @@ def players_latest(round: int = 1):
                     "name": (team_by_pid.get(p.team_provider_id).name if team_by_pid.get(p.team_provider_id) else None),
                     "logo_url": (team_by_pid.get(p.team_provider_id).logo_url if team_by_pid.get(p.team_provider_id) else None),
                 },
-                "name": p.name,
+                "name": r.player_name,  # nombre canónico del ranking (con tildes y apellido completo)
                 "photo_url": p.photo_url,
                 "nationality": p.nationality,
                 "position_group": pos,

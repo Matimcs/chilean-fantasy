@@ -20,14 +20,17 @@ def _require_admin(x_admin_key: str | None) -> None:
 
 class PlayerRankingRow(BaseModel):
     player_name: str
+    player_id: int | None = None              # ID numérico de 365scores
     pos: str | None = None
     points_total: int = 0
     market_price_usd: int = 200_000
+    prev_market_price_usd: int | None = None  # si viene desde el admin, tiene prioridad sobre BD
     matches_count: int = 0
 
 
 class PlayerRankingsPayload(BaseModel):
     players: list[PlayerRankingRow]
+    round_number: int | None = None  # jornada a la que corresponden estos datos
 
 
 @router.post("/rankings")

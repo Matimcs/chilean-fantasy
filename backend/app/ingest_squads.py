@@ -39,13 +39,18 @@ def ingest_squads_365scores(payload: dict[str, Any]) -> dict[str, Any]:
     standings_url = str(payload.get("standings_url") or "")
     teams = payload.get("teams") or []
     players = payload.get("players") or []
+    round_number: int | None = payload.get("round_number") or None
 
     snapshot_id: int | None = None
     teams_upserted = 0
     players_inserted = 0
 
     with db_session() as db:
-        snapshot = Scores365SquadsSnapshot(standings_url=standings_url, as_of=as_of_dt)
+        snapshot = Scores365SquadsSnapshot(
+            standings_url=standings_url,
+            as_of=as_of_dt,
+            round_number=round_number,
+        )
         db.add(snapshot)
         db.flush()
         snapshot_id = snapshot.id
@@ -97,6 +102,11 @@ def ingest_squads_365scores(payload: dict[str, Any]) -> dict[str, Any]:
                     group = "DEL"
                 elif "medi" in d or "medio" in d or "vol" in d:
                     group = "VOL"
+            # player_id: puede venir explícito o se extrae del player_url
+            raw_pid = p.get("player_id")
+            if raw_pid is None:
+                m_pid = _TEAM_ID_RE.search((p.get("player_url") or "").rstrip("/").split("/")[-1])
+                raw_pid = int(m_pid.group(1)) if m_pid else None
             db.add(
                 Scores365Player(
                     snapshot_id=snapshot.id,
@@ -104,6 +114,7 @@ def ingest_squads_365scores(payload: dict[str, Any]) -> dict[str, Any]:
                     team_url=team_url,
                     squad_url=p.get("squad_url"),
                     player_url=p.get("player_url"),
+                    player_id=raw_pid,
                     photo_url=p.get("photo_url"),
                     name=name,
                     nationality=p.get("nationality"),

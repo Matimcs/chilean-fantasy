@@ -278,6 +278,7 @@ class Scores365SquadsSnapshot(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     standings_url: Mapped[str] = mapped_column(String(500))
+    round_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     as_of: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC)
     )
@@ -299,6 +300,7 @@ class Scores365Player(Base):
     team_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     squad_url: Mapped[str | None] = mapped_column(String(520), nullable=True)
     player_url: Mapped[str | None] = mapped_column(String(520), nullable=True)
+    player_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # ID numérico de 365scores
 
     photo_url: Mapped[str | None] = mapped_column(String(800), nullable=True)
     name: Mapped[str] = mapped_column(String(160))
@@ -352,11 +354,30 @@ class Scores365PlayerRanking(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     player_name: Mapped[str] = mapped_column(String(160))
+    player_id: Mapped[int | None] = mapped_column(Integer, nullable=True)  # ID numérico de 365scores
     pos: Mapped[str | None] = mapped_column(String(8), nullable=True)   # POR/DEF/MED/DEL
     points_total: Mapped[int] = mapped_column(Integer, default=0)
     market_price_usd: Mapped[int] = mapped_column(Integer, default=200000)
+    prev_market_price_usd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # precio jornada anterior
     matches_count: Mapped[int] = mapped_column(Integer, default=0)
+    round_number: Mapped[int | None] = mapped_column(Integer, nullable=True)  # jornada a la que corresponden los datos
     updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC)
+    )
+
+
+class Scores365RoundSnapshot(Base):
+    """Foto del ranking completo en el momento de publicar una jornada.
+    Permite ver precios/puntos históricos y calcular varianzas reales."""
+    __tablename__ = "scores365_round_snapshots"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    round_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    player_name: Mapped[str] = mapped_column(String(160))
+    pos: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    points_total: Mapped[int] = mapped_column(Integer, default=0)
+    market_price_usd: Mapped[int] = mapped_column(Integer, default=200000)
+    created_at: Mapped[dt.datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC)
     )
 

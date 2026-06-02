@@ -100,6 +100,42 @@ END $$;
         except Exception:
             pass
 
+        # Asegurar columna scores365_players.player_id (ID numérico de 365scores)
+        try:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE scores365_players ADD COLUMN IF NOT EXISTS player_id INTEGER;")
+                )
+        except Exception:
+            pass
+
+        # Asegurar columna scores365_player_rankings.player_id
+        try:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE scores365_player_rankings ADD COLUMN IF NOT EXISTS player_id INTEGER;")
+                )
+        except Exception:
+            pass
+
+        # Asegurar columna scores365_player_rankings.prev_market_price_usd
+        try:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE scores365_player_rankings ADD COLUMN IF NOT EXISTS prev_market_price_usd INTEGER;")
+                )
+        except Exception:
+            pass
+
+        # Asegurar columna scores365_player_rankings.round_number
+        try:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE scores365_player_rankings ADD COLUMN IF NOT EXISTS round_number INTEGER;")
+                )
+        except Exception:
+            pass
+
         # MVP: crear tablas automáticamente.
         Base.metadata.create_all(bind=engine)
 

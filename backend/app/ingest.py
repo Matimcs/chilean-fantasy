@@ -4,7 +4,7 @@ import datetime as dt
 import re
 from typing import Any
 
-from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy import select
 
 from .db import db_session
 from .models import Scores365StandingsRow, Scores365StandingsSnapshot, Scores365FixtureRow
@@ -127,7 +127,7 @@ def ingest_fixtures_365scores(payload: dict[str, Any]) -> dict[str, Any]:
             now = dt.datetime.now(dt.UTC)
             # Try update existing row first
             existing = db.execute(
-                __import__("sqlalchemy", fromlist=["select"]).select(Scores365FixtureRow)
+                select(Scores365FixtureRow)
                 .where(Scores365FixtureRow.game_id == game_id)
             ).scalar_one_or_none()
 

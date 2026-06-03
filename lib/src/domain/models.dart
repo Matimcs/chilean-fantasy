@@ -23,8 +23,12 @@ class Player {
   final String name;
   final Team team;
   final PlayerPosition position;
-  final double price; // en millones de USD (ej: 1.09 = $1.09M)
+  final double price;        // en millones de USD (ej: 1.09 = $1.09M)
   final int points;
+  final double? priceChange; // diferencia de precio vs jornada anterior (en millones); null si no hay dato
+  /// Puntos por jornada. Índice 0 = jornada más reciente, índice 4 = la más antigua.
+  /// Puede tener menos de 5 elementos si el jugador tiene pocas jornadas jugadas.
+  final List<int> roundPoints;
 
   const Player({
     required this.id,
@@ -33,6 +37,8 @@ class Player {
     required this.position,
     required this.price,
     required this.points,
+    this.priceChange,
+    this.roundPoints = const [],
   });
 }
 

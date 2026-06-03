@@ -184,6 +184,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.arquero,
         price: 10,
         points: 22,
+        roundPoints: [3, 9, 2, 5, 3],
       ),
       Player(
         id: 'p2',
@@ -192,6 +193,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.defensa,
         price: 9,
         points: 18,
+        roundPoints: [1, 4, 6, 3, 4],
       ),
       Player(
         id: 'p3',
@@ -200,6 +202,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.defensa,
         price: 8,
         points: 15,
+        roundPoints: [2, 1, 8, 2, 2],
       ),
       Player(
         id: 'p4',
@@ -208,6 +211,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.volante,
         price: 11,
         points: 24,
+        roundPoints: [8, 3, 5, 4, 4],
       ),
       Player(
         id: 'p5',
@@ -216,6 +220,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.volante,
         price: 12,
         points: 27,
+        roundPoints: [9, 5, 4, 5, 4],
       ),
       Player(
         id: 'p6',
@@ -224,6 +229,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.delantero,
         price: 13,
         points: 26,
+        roundPoints: [10, 4, 3, 5, 4],
       ),
       Player(
         id: 'p7',
@@ -232,6 +238,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.delantero,
         price: 9,
         points: 16,
+        roundPoints: [2, 3, 4, 3, 4],
       ),
       Player(
         id: 'p8',
@@ -240,6 +247,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.volante,
         price: 9,
         points: 14,
+        roundPoints: [1, 4, 2, 4, 3],
       ),
       Player(
         id: 'p9',
@@ -248,6 +256,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.delantero,
         price: 14,
         points: 30,
+        roundPoints: [11, 5, 6, 4, 4],
       ),
       Player(
         id: 'p10',
@@ -256,6 +265,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.defensa,
         price: 8,
         points: 12,
+        roundPoints: [0, 3, 4, 2, 3],
       ),
       Player(
         id: 'p11',
@@ -264,6 +274,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.delantero,
         price: 10,
         points: 19,
+        roundPoints: [5, 4, 3, 4, 3],
       ),
       Player(
         id: 'p12',
@@ -272,6 +283,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.volante,
         price: 10,
         points: 17,
+        roundPoints: [3, 5, 2, 4, 3],
       ),
       // Volante extra para cubrir formación 3-5-2
       Player(
@@ -281,6 +293,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.volante,
         price: 11,
         points: 20,
+        roundPoints: [4, 5, 3, 4, 4],
       ),
       // Defensas extra para cubrir formación 4-3-3 / 5-3-2
       Player(
@@ -290,6 +303,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.defensa,
         price: 9,
         points: 13,
+        roundPoints: [2, 3, 2, 3, 3],
       ),
       Player(
         id: 'p14',
@@ -298,6 +312,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.defensa,
         price: 8,
         points: 10,
+        roundPoints: [1, 2, 3, 2, 2],
       ),
       // Arquero adicional
       Player(
@@ -307,6 +322,7 @@ class MockFantasyRepository implements FantasyRepository {
         position: PlayerPosition.arquero,
         price: 7,
         points: 9,
+        roundPoints: [1, 2, 1, 3, 2],
       ),
     ];
   }

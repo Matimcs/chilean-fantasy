@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 
 import '../domain/models.dart';
-import 'mock_repository.dart';
+import 'mock_repository.dart'; // FantasyRepository interface
 
 class BackendFantasyRepository implements FantasyRepository {
   BackendFantasyRepository({
@@ -89,6 +89,18 @@ class BackendFantasyRepository implements FantasyRepository {
           _posFromBackend(m['position_detail'] as String?) ??
           PlayerPosition.volante;
 
+      // price_change viene en USD desde el backend (puede ser negativo); null si sin datos
+      final rawChange = m['price_change'] as num?;
+      final priceChange = rawChange != null ? _normalizeDelta(rawChange) : null;
+
+      // round_points: lista de puntos por jornada, más reciente primero
+      final rawRoundPoints = m['round_points'] as List<dynamic>?;
+      final roundPoints = rawRoundPoints
+              ?.take(5)
+              .map((v) => (v as num?)?.toInt() ?? 0)
+              .toList() ??
+          const <int>[];
+
       return Player(
         id: '${team.id}:${(m['name'] as String?) ?? 'p'}:${m['shirt_number'] ?? ''}',
         name: (m['name'] as String?) ?? 'Jugador',
@@ -96,6 +108,8 @@ class BackendFantasyRepository implements FantasyRepository {
         position: pos,
         price: _normalizePrice(m['price'] as num?),
         points: (m['points'] as num?)?.toInt() ?? 0,
+        priceChange: priceChange,
+        roundPoints: roundPoints,
       );
     }).toList();
   }
@@ -131,6 +145,11 @@ class BackendFantasyRepository implements FantasyRepository {
     return (usdValue / 1000000 * 100).round() / 100; // redondear a 2 decimales
   }
 
+  /// Convierte un delta de precio en USD (puede ser negativo) a millones.
+  double _normalizeDelta(num usdDelta) {
+    return (usdDelta / 1000000 * 100).round() / 100;
+  }
+
   PlayerPosition? _posFromBackend(String? s) {
     if (s == null) return null;
     final v = s.toLowerCase();
@@ -156,12 +175,50 @@ class BackendFantasyRepository implements FantasyRepository {
     return (parts.take(3).map((p) => p[0].toUpperCase()).join());
   }
 
-  // Por ahora, seguimos con mock para el resto.
-  final _fallback = MockFantasyRepository();
-
   @override
-  Future<List<Fixture>> getFixtures() => _fallback.getFixtures();
+  Future<List<Fixture>> getFixtures() async {
+    final res = await _client
+        .get(_uri('/v1/data/fixtures/latest'))
+        .timeout(_timeout);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Backend error ${res.statusCode}');
+    }
+    final json = jsonDecode(res.body) as Map<String, dynamic>;
+    final list =
+        (json['fixtures'] as List<dynamic>? ?? const []).cast<dynamic>();
 
-  // getPlayers() y getMyTeam() vienen del backend
+    return list.map((e) {
+      final m = e as Map<String, dynamic>;
+      final homeMap = (m['home'] as Map<String, dynamic>?) ?? {};
+      final awayMap = (m['away'] as Map<String, dynamic>?) ?? {};
+
+      Team buildTeam(Map<String, dynamic> t) => Team(
+            id: (t['id'] as String?)?.isNotEmpty == true
+                ? t['id'] as String
+                : 'eq',
+            name: (t['name'] as String?) ?? 'Equipo',
+            shortName: _shortName((t['name'] as String?) ?? ''),
+            logoUrl: t['logo_url'] as String?,
+          );
+
+      DateTime kickoff = DateTime.now();
+      final kickoffStr = m['kickoff'] as String?;
+      if (kickoffStr != null) {
+        try {
+          kickoff = DateTime.parse(kickoffStr);
+        } catch (_) {}
+      }
+
+      return Fixture(
+        id: (m['id'] as String?) ?? '',
+        round: (m['round'] as num?)?.toInt() ?? 0,
+        kickoff: kickoff,
+        home: buildTeam(homeMap),
+        away: buildTeam(awayMap),
+        homeGoals: (m['home_goals'] as num?)?.toInt(),
+        awayGoals: (m['away_goals'] as num?)?.toInt(),
+      );
+    }).toList();
+  }
 }
 

@@ -217,6 +217,44 @@ def players_latest(round: int = 1):
                 seen_norm[key] = r
         deduped_ranking = list(seen_norm.values())
 
+        # ── Últimas 5 jornadas: calcular puntos por jornada ──────────────────
+        # Necesitamos 6 snapshots para calcular 5 deltas (jornada N - jornada N-1).
+        recent_round_numbers: list[int] = list(db.execute(
+            select(Scores365RoundSnapshot.round_number)
+            .distinct()
+            .order_by(Scores365RoundSnapshot.round_number.desc())
+            .limit(6)
+        ).scalars().all())
+
+        # player_name normalizado → {round_number: points_total}
+        snap_by_player: dict[str, dict[int, int]] = {}
+        if recent_round_numbers:
+            round_snaps = db.execute(
+                select(Scores365RoundSnapshot)
+                .where(Scores365RoundSnapshot.round_number.in_(recent_round_numbers))
+            ).scalars().all()
+            for s in round_snaps:
+                key = _norm(s.player_name)
+                snap_by_player.setdefault(key, {})[s.round_number] = s.points_total
+
+        sorted_rounds = sorted(recent_round_numbers, reverse=True)  # más reciente primero
+
+        def _round_points(player_name: str) -> list[int]:
+            """Devuelve hasta 5 puntos por jornada, más reciente primero."""
+            key = _norm(player_name)
+            history = snap_by_player.get(key, {})
+            pts: list[int] = []
+            for i, rn in enumerate(sorted_rounds[:5]):
+                curr = history.get(rn)
+                if curr is None:
+                    break
+                if i + 1 < len(sorted_rounds):
+                    prev = history.get(sorted_rounds[i + 1], 0)
+                    pts.append(curr - prev)
+                else:
+                    pts.append(curr)  # primera jornada conocida, no hay anterior
+            return pts
+
         result = []
         for r in deduped_ranking:
             sp = _get_squad(getattr(r, "player_id", None), r.player_name)
@@ -249,6 +287,7 @@ def players_latest(round: int = 1):
                 "points":           r.points_total,
                 "price_change":     price_change,
                 "round_number":     r.round_number,
+                "round_points":     _round_points(r.player_name),
             })
 
         snap_info = None

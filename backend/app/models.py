@@ -382,6 +382,30 @@ class Scores365RoundSnapshot(Base):
     )
 
 
+class Scores365FixtureRow(Base):
+    """
+    Partido de Primera Division chilena (365scores).
+    Se upsertea por game_id cada vez que el admin server empuja fixtures.
+    """
+    __tablename__ = "scores365_fixture_rows"
+    __table_args__ = (UniqueConstraint("game_id", name="uq_fixture_game_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    game_id: Mapped[str] = mapped_column(String(40))
+    round_num: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kickoff: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    home_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    home_name: Mapped[str] = mapped_column(String(160), default="")
+    away_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    away_name: Mapped[str] = mapped_column(String(160), default="")
+    home_goals: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    away_goals: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: dt.datetime.now(dt.UTC)
+    )
+
+
 class Standings365ScoresSnapshot(Base):
     __tablename__ = "standings_365scores_snapshots"
 

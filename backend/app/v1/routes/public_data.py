@@ -13,6 +13,7 @@ from ...models import (
     Scores365SquadsSnapshot,
     Scores365PlayerRanking,
     Scores365RoundSnapshot,
+    Scores365FixtureRow,
     TeamOfficial,
 )
 from sqlalchemy import select, func
@@ -390,4 +391,46 @@ async def fixtures(next: int = 20):  # noqa: A002 (next)
     fx = await client.fixtures(next_n=next)
     cache.set(key, fx)
     return {"fixtures": fx, "source": "apisports"}
+
+
+@router.get("/fixtures/latest")
+def fixtures_latest():
+    """
+    Devuelve todos los partidos guardados en scores365_fixture_rows,
+    ordenados por jornada y kickoff.
+    """
+    with db_session() as db:
+        rows = db.execute(
+            select(Scores365FixtureRow)
+            .order_by(
+                Scores365FixtureRow.round_num.asc().nulls_last(),
+                Scores365FixtureRow.kickoff.asc().nulls_last(),
+            )
+        ).scalars().all()
+
+        return {
+            "source": "scores365",
+            "count": len(rows),
+            "fixtures": [
+                {
+                    "id":          r.game_id,
+                    "round":       r.round_num,
+                    "kickoff":     r.kickoff.isoformat() if r.kickoff else None,
+                    "status":      r.status,
+                    "home": {
+                        "id":       r.home_id or "",
+                        "name":     r.home_name,
+                        "logo_url": None,
+                    },
+                    "away": {
+                        "id":       r.away_id or "",
+                        "name":     r.away_name,
+                        "logo_url": None,
+                    },
+                    "home_goals": r.home_goals,
+                    "away_goals": r.away_goals,
+                }
+                for r in rows
+            ],
+        }
 

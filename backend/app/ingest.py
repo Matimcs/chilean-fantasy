@@ -4,8 +4,10 @@ import datetime as dt
 import re
 from typing import Any
 
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
 from .db import db_session
-from .models import Scores365StandingsRow, Scores365StandingsSnapshot
+from .models import Scores365StandingsRow, Scores365StandingsSnapshot, Scores365FixtureRow
 from .sync import upsert_team
 
 
@@ -97,3 +99,65 @@ def ingest_standings_365scores(payload: dict[str, Any]) -> dict[str, Any]:
             "teamsUpserted": teams_upserted,
         }
 
+
+def ingest_fixtures_365scores(payload: dict[str, Any]) -> dict[str, Any]:
+    """
+    Upsertea los partidos de Primera Division (365scores) en scores365_fixture_rows.
+    La clave de unicidad es game_id. Se actualiza el partido si ya existe.
+    """
+    fixtures_in = payload.get("fixtures") or []
+    upserted = 0
+
+    with db_session() as db:
+        for f in fixtures_in:
+            game_id = str(f.get("game_id") or "").strip()
+            if not game_id:
+                continue
+
+            kickoff_raw = f.get("kickoff")
+            kickoff: dt.datetime | None = None
+            if kickoff_raw:
+                try:
+                    kickoff = dt.datetime.fromisoformat(
+                        str(kickoff_raw).replace("Z", "+00:00")
+                    ).astimezone(dt.UTC)
+                except Exception:
+                    pass
+
+            now = dt.datetime.now(dt.UTC)
+            # Try update existing row first
+            existing = db.execute(
+                __import__("sqlalchemy", fromlist=["select"]).select(Scores365FixtureRow)
+                .where(Scores365FixtureRow.game_id == game_id)
+            ).scalar_one_or_none()
+
+            if existing is not None:
+                existing.round_num   = f.get("round_num")
+                existing.kickoff     = kickoff
+                existing.status      = f.get("status")
+                existing.home_id     = str(f.get("home_id") or "")
+                existing.home_name   = str(f.get("home_name") or "")
+                existing.away_id     = str(f.get("away_id") or "")
+                existing.away_name   = str(f.get("away_name") or "")
+                existing.home_goals  = f.get("home_goals")
+                existing.away_goals  = f.get("away_goals")
+                existing.updated_at  = now
+            else:
+                db.add(Scores365FixtureRow(
+                    game_id    = game_id,
+                    round_num  = f.get("round_num"),
+                    kickoff    = kickoff,
+                    status     = f.get("status"),
+                    home_id    = str(f.get("home_id") or ""),
+                    home_name  = str(f.get("home_name") or ""),
+                    away_id    = str(f.get("away_id") or ""),
+                    away_name  = str(f.get("away_name") or ""),
+                    home_goals = f.get("home_goals"),
+                    away_goals = f.get("away_goals"),
+                    updated_at = now,
+                ))
+            upserted += 1
+
+        db.commit()
+
+    return {"ok": True, "fixturesUpserted": upserted}

@@ -5,7 +5,7 @@ from typing import Any
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
 
-from ...ingest import ingest_standings_365scores
+from ...ingest import ingest_standings_365scores, ingest_fixtures_365scores
 from ...settings import settings
 
 router = APIRouter(prefix="/admin/ingest")
@@ -38,6 +38,24 @@ def ingest_standings(payload: StandingsPayload, x_admin_key: str | None = Header
         # El stacktrace queda en consola del backend.
         import traceback
 
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail={"error": type(e).__name__, "message": str(e)},
+        ) from e
+
+
+class FixturesPayload(BaseModel):
+    fixtures: list[dict[str, Any]]
+
+
+@router.post("/fixtures")
+def ingest_fixtures(payload: FixturesPayload, x_admin_key: str | None = Header(default=None)):
+    _require_admin(x_admin_key)
+    try:
+        return ingest_fixtures_365scores(payload.model_dump())
+    except Exception as e:
+        import traceback
         traceback.print_exc()
         raise HTTPException(
             status_code=500,

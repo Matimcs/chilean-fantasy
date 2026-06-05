@@ -228,6 +228,8 @@ def players_latest(round: int = 1):
 
         # player_name normalizado → {round_number: points_total}
         snap_by_player: dict[str, dict[int, int]] = {}
+        # player_name normalizado → {round_number: market_price_usd} (para variación de 5 fechas)
+        price_by_player: dict[str, dict[int, int]] = {}
         if recent_round_numbers:
             round_snaps = db.execute(
                 select(Scores365RoundSnapshot)
@@ -236,8 +238,22 @@ def players_latest(round: int = 1):
             for s in round_snaps:
                 key = _norm(s.player_name)
                 snap_by_player.setdefault(key, {})[s.round_number] = s.points_total
+                price_by_player.setdefault(key, {})[s.round_number] = s.market_price_usd
 
         sorted_rounds = sorted(recent_round_numbers, reverse=True)  # más reciente primero
+
+        def _price_change_5(player_name: str):
+            """Variación de precio (USD) en las últimas 5 fechas: precio más reciente menos el
+            precio de la 5ª fecha más reciente (o la más antigua disponible si hay menos).
+            None si no hay al menos 2 snapshots. Representa a los jugadores 'en forma'."""
+            key = _norm(player_name)
+            hist = price_by_player.get(key, {})
+            if len(hist) < 2:
+                return None
+            rounds_desc = sorted(hist.keys(), reverse=True)
+            newest = rounds_desc[0]
+            oldest = rounds_desc[:5][-1]   # 5ª más reciente, o la más antigua disponible
+            return hist[newest] - hist[oldest]
 
         def _round_points(player_name: str) -> list[int]:
             """Devuelve hasta 5 puntos por jornada, más reciente primero."""
@@ -286,6 +302,7 @@ def players_latest(round: int = 1):
                 "price":            r.market_price_usd,
                 "points":           r.points_total,
                 "price_change":     price_change,
+                "price_change_5":   _price_change_5(r.player_name),
                 "round_number":     r.round_number,
                 "round_points":     _round_points(r.player_name),
             })

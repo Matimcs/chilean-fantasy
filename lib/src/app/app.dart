@@ -7,6 +7,7 @@ import '../data/backend_repository.dart';
 import '../data/mock_repository.dart' show FantasyRepository;
 import '../services/auth_service.dart';
 import '../state/fantasy_controller.dart';
+import '../state/manager_controller.dart';
 import 'app_frame.dart';
 import 'router.dart';
 import 'theme.dart';
@@ -63,6 +64,10 @@ class _ChileanFantasyAppState extends State<ChileanFantasyApp> {
           create: (ctx) => FantasyController(
             repository: ctx.read<FantasyRepository>(),
           )..loadInitial(),
+        ),
+        // Economía del manager (Supabase): equipo, caja, patrimonio, fichajes.
+        ChangeNotifierProvider<ManagerController>(
+          create: (_) => ManagerController(),
         ),
       ],
       child: MaterialApp(

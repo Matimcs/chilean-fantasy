@@ -7,9 +7,11 @@ import 'package:provider/provider.dart';
 
 import '../../app/router.dart';
 import '../../design/tokens.dart';
+import '../../domain/economy.dart';
 import '../../domain/models.dart';
 import '../../services/auth_service.dart';
 import '../../state/fantasy_controller.dart';
+import '../../state/manager_controller.dart';
 import '../../widgets/team_crest.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -404,6 +406,12 @@ class _EquipoTabState extends State<_EquipoTab> {
     final team = widget.team;
     final loading = widget.loading;
 
+    // Economía real (Supabase): carga el equipo del manager la primera vez.
+    final mgr = context.watch<ManagerController>();
+    if (mgr.state == null && !mgr.loading && mgr.error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mgr.load());
+    }
+
     return Stack(
       children: [
         const _Background(),
@@ -431,6 +439,13 @@ class _EquipoTabState extends State<_EquipoTab> {
                   ],
                 ),
               ),
+
+              // ── Caja / Patrimonio (economía real desde Supabase) ───
+              if (mgr.state != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: _EconomyStrip(state: mgr.state!),
+                ),
 
               // ── Sub-tab bar ────────────────────────────────────────
               Padding(
@@ -678,73 +693,107 @@ class _AlineacionView extends StatefulWidget {
   State<_AlineacionView> createState() => _AlineacionViewState();
 }
 
+String _posShort(PlayerPosition pos) => switch (pos) {
+      PlayerPosition.arquero => 'ARQ',
+      PlayerPosition.defensa => 'DEF',
+      PlayerPosition.volante => 'VOL',
+      PlayerPosition.delantero => 'DEL',
+    };
+
 class _AlineacionViewState extends State<_AlineacionView> {
   String _formation = '4-4-2';
   String? _captainId;
-  Player? _sel;
-  late Map<PlayerPosition, List<Player>> _byPos;
+  final Map<String, Player> _assign = {}; // slotId -> jugador
 
-  @override
-  void initState() {
-    super.initState();
-    _rebuild();
+  List<int> get _fm => _fmCounts(_formation); // [def, mid, fwd]
+
+  /// Slots de cancha en orden de líneas, con su posición.
+  List<MapEntry<String, PlayerPosition>> _pitchSlots() {
+    final c = _fm;
+    return [
+      const MapEntry('GK0', PlayerPosition.arquero),
+      for (int i = 0; i < c[0]; i++) MapEntry('DEF$i', PlayerPosition.defensa),
+      for (int i = 0; i < c[1]; i++) MapEntry('MID$i', PlayerPosition.volante),
+      for (int i = 0; i < c[2]; i++) MapEntry('FWD$i', PlayerPosition.delantero),
+    ];
   }
 
-  @override
-  void didUpdateWidget(covariant _AlineacionView old) {
-    super.didUpdateWidget(old);
-    if (old.team != widget.team) _rebuild();
+  static const _benchIds = ['BN0', 'BN1', 'BN2', 'BN3'];
+
+  Set<String> get _placedIds => _assign.values.map((p) => p.id).toSet();
+  int get _starterCount =>
+      _pitchSlots().where((e) => _assign.containsKey(e.key)).length;
+  int get _benchCount => _benchIds.where(_assign.containsKey).length;
+  double get _spent => _assign.values.fold(0.0, (s, p) => s + p.price);
+
+  void _setFormation(String f) {
+    setState(() {
+      _formation = f;
+      // Quitar asignaciones de slots que ya no existen en la nueva formación.
+      final valid = {..._pitchSlots().map((e) => e.key), ..._benchIds};
+      _assign.removeWhere((k, _) => !valid.contains(k));
+    });
   }
 
-  void _rebuild() {
-    // Por posición, ordenados por puntos. Los primeros N (según formación) son titulares.
-    _byPos = {
-      for (final pos in PlayerPosition.values)
-        pos: (widget.team.where((p) => p.position == pos).toList()
-          ..sort((a, b) => b.points.compareTo(a.points))),
-    };
+  /// Jugadores del plantel que sirven para [pos] (o cualquiera en banca) y no están puestos.
+  List<Player> _availableFor(PlayerPosition? pos) {
+    final placed = _placedIds;
+    return widget.team
+        .where((p) =>
+            !placed.contains(p.id) && (pos == null || p.position == pos))
+        .toList()
+      ..sort((a, b) => b.price.compareTo(a.price));
   }
 
-  int _count(PlayerPosition pos) {
-    final c = _fmCounts(_formation);
-    return switch (pos) {
-      PlayerPosition.arquero => 1,
-      PlayerPosition.defensa => c[0],
-      PlayerPosition.volante => c[1],
-      PlayerPosition.delantero => c[2],
-    };
+  void _openPicker(String slotId, PlayerPosition? pos) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF14141B),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (_) => _PlayerPicker(
+        players: _availableFor(pos),
+        posLabel: pos == null ? 'suplente' : _posShort(pos),
+        onPick: (p) {
+          setState(() => _assign[slotId] = p);
+          Navigator.pop(context);
+        },
+      ),
+    );
   }
 
-  List<Player> _starters(PlayerPosition pos) =>
-      (_byPos[pos] ?? const []).take(_count(pos)).toList();
-
-  List<Player> get _bench {
-    final out = <Player>[];
-    for (final pos in PlayerPosition.values) {
-      out.addAll((_byPos[pos] ?? const []).skip(_count(pos)));
+  void _onSlotTap(String slotId, PlayerPosition? pos) {
+    final cur = _assign[slotId];
+    if (cur == null) {
+      _openPicker(slotId, pos);
+      return;
     }
-    return out;
-  }
-
-  void _tap(Player p) {
-    if (_sel == null) {
-      setState(() => _sel = p);
-    } else if (_sel!.id == p.id) {
-      setState(() => _sel = null);
-    } else if (_sel!.position == p.position) {
-      // Intercambiar dentro de la posición (titular ↔ banca o titular ↔ titular)
-      final list = _byPos[p.position]!;
-      final i = list.indexWhere((x) => x.id == _sel!.id);
-      final j = list.indexWhere((x) => x.id == p.id);
-      if (i >= 0 && j >= 0) {
-        final t = list[i];
-        list[i] = list[j];
-        list[j] = t;
-      }
-      setState(() => _sel = null);
-    } else {
-      setState(() => _sel = p); // distinta posición → reselecciona
-    }
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF14141B),
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (_) => _SlotMenu(
+        player: cur,
+        isCaptain: _captainId == cur.id,
+        onCaptain: () {
+          setState(() => _captainId = _captainId == cur.id ? null : cur.id);
+          Navigator.pop(context);
+        },
+        onChange: () {
+          Navigator.pop(context);
+          _openPicker(slotId, pos);
+        },
+        onRemove: () {
+          setState(() {
+            _assign.remove(slotId);
+            if (_captainId == cur.id) _captainId = null;
+          });
+          Navigator.pop(context);
+        },
+      ),
+    );
   }
 
   @override
@@ -753,10 +802,12 @@ class _AlineacionViewState extends State<_AlineacionView> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
         _formationBar(),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+        _summaryBar(),
+        const SizedBox(height: 12),
         _pitch(),
         const SizedBox(height: 14),
-        if (_sel != null) _selPanel() else _benchPanel(),
+        _benchPanel(),
       ],
     );
   }
@@ -772,13 +823,10 @@ class _AlineacionViewState extends State<_AlineacionView> {
           final f = _kFormations[i];
           final on = f == _formation;
           return GestureDetector(
-            onTap: () => setState(() {
-              _formation = f;
-              _sel = null;
-            }),
+            onTap: () => _setFormation(f),
             child: Container(
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 color: on ? FLC.green : Colors.white10,
@@ -796,98 +844,125 @@ class _AlineacionViewState extends State<_AlineacionView> {
     );
   }
 
-  Widget _pitch() {
+  Widget _summaryBar() {
+    final over = _spent > _kBudget + 0.001;
+    Widget item(IconData ic, String v, {Color? c}) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(ic, size: 14, color: c ?? FLC.textMuted),
+            const SizedBox(width: 5),
+            Text(v,
+                style: TextStyle(
+                    color: c ?? Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5)),
+          ],
+        );
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0E3D24), Color(0xFF0A2A19)],
-        ),
+        borderRadius: BorderRadius.circular(12),
+        color: Colors.white.withValues(alpha: 0.05),
         border: Border.all(color: Colors.white10),
       ),
-      child: Column(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _line(PlayerPosition.delantero),
-          _line(PlayerPosition.volante),
-          _line(PlayerPosition.defensa),
-          _line(PlayerPosition.arquero),
+          item(Icons.groups_2_rounded, 'Titulares $_starterCount/11'),
+          item(Icons.event_seat_rounded, 'Banca $_benchCount/4'),
+          item(Icons.savings_rounded,
+              '\$${_spent.toStringAsFixed(1)}M / \$${_kBudget.toStringAsFixed(0)}M',
+              c: over ? const Color(0xFFef4444) : FLC.green),
         ],
       ),
     );
   }
 
-  Widget _line(PlayerPosition pos) {
-    final starters = _starters(pos);
-    final n = _count(pos);
-    final chips = <Widget>[
-      for (int i = 0; i < n; i++)
-        _chip(i < starters.length ? starters[i] : null),
-    ];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: _rowOf(chips),
+  Widget _pitch() {
+    final c = _fm;
+    return AspectRatio(
+      aspectRatio: 0.74,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF14543A), Color(0xFF0C3324)],
+          ),
+          border: Border.all(color: Colors.white12),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(child: CustomPaint(painter: _PitchPainter())),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+              child: Column(
+                children: [
+                  Expanded(child: _lineRow(_slotsFor('FWD', c[2], PlayerPosition.delantero))),
+                  Expanded(child: _lineRow(_slotsFor('MID', c[1], PlayerPosition.volante))),
+                  Expanded(child: _lineRow(_slotsFor('DEF', c[0], PlayerPosition.defensa))),
+                  Expanded(child: _lineRow(const [MapEntry('GK0', PlayerPosition.arquero)])),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  /// Fila de chips centrada y escalada para no desbordar (ej. línea de 6 medios).
-  Widget _rowOf(List<Widget> chips) {
+  List<MapEntry<String, PlayerPosition>> _slotsFor(
+          String prefix, int n, PlayerPosition pos) =>
+      [for (int i = 0; i < n; i++) MapEntry('$prefix$i', pos)];
+
+  Widget _lineRow(List<MapEntry<String, PlayerPosition>> slots) {
     final kids = <Widget>[];
-    for (int i = 0; i < chips.length; i++) {
-      if (i > 0) kids.add(const SizedBox(width: 12));
-      kids.add(chips[i]);
+    for (int i = 0; i < slots.length; i++) {
+      if (i > 0) kids.add(const SizedBox(width: 10));
+      kids.add(_slotChip(slots[i].key, slots[i].value));
     }
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(mainAxisSize: MainAxisSize.min, children: kids),
+    return Center(
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(mainAxisSize: MainAxisSize.min, children: kids),
+      ),
     );
   }
 
-  Widget _chip(Player? p) {
-    final selected = p != null && _sel?.id == p.id;
-    final isCap = p != null && _captainId == p.id;
+  Widget _slotChip(String slotId, PlayerPosition pos) {
+    final p = _assign[slotId];
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: p == null ? null : () => _tap(p),
+      onTap: () => _onSlotTap(slotId, pos),
       child: SizedBox(
-        width: 56,
+        width: 60,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Stack(
               clipBehavior: Clip.none,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(2),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                        color: selected ? FLC.green : Colors.transparent,
-                        width: 2),
-                  ),
-                  child: p == null
-                      ? Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            color: Colors.white10,
-                            border: Border.all(color: Colors.white24),
-                          ),
-                          child: const Icon(Icons.add,
-                              color: Colors.white30, size: 18),
-                        )
-                      : _TeamBadge(team: p.team, size: 38),
-                ),
-                if (isCap)
+                if (p == null)
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.07),
+                      border: Border.all(color: Colors.white30, width: 1.5),
+                    ),
+                    child: const Icon(Icons.add, color: Colors.white54, size: 22),
+                  )
+                else
+                  _TeamBadge(team: p.team, size: 44),
+                if (p != null && _captainId == p.id)
                   Positioned(
                     top: -3,
                     right: -3,
                     child: Container(
-                      width: 18,
-                      height: 18,
+                      width: 19,
+                      height: 19,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: FLC.green,
@@ -897,30 +972,32 @@ class _AlineacionViewState extends State<_AlineacionView> {
                         child: Text('C',
                             style: TextStyle(
                                 color: Colors.black,
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: FontWeight.w900)),
                       ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             Text(
-              p == null ? '—' : p.name.split(' ').last,
+              p == null ? _posShort(pos) : p.name.split(' ').last,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: TextStyle(
-                  color: p == null ? Colors.white38 : Colors.white,
+                  color: p == null
+                      ? Colors.white.withValues(alpha: 0.55)
+                      : Colors.white,
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700),
             ),
             if (p != null)
-              Text('${p.points}',
-                  style: TextStyle(
-                      color: FLC.green,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800)),
+              Text('\$${p.price.toStringAsFixed(1)}M',
+                  style: const TextStyle(
+                      color: Color(0xFF7CE0B0),
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700)),
           ],
         ),
       ),
@@ -928,9 +1005,8 @@ class _AlineacionViewState extends State<_AlineacionView> {
   }
 
   Widget _benchPanel() {
-    final bench = _bench;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         color: Colors.white.withValues(alpha: 0.04),
@@ -944,71 +1020,260 @@ class _AlineacionViewState extends State<_AlineacionView> {
               const Icon(Icons.event_seat_rounded,
                   size: 16, color: FLC.textMuted),
               const SizedBox(width: 6),
-              Text('Banca (${bench.length})',
-                  style: const TextStyle(
+              const Text('Banca',
+                  style: TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,
                       fontSize: 13)),
               const Spacer(),
-              Text('Toca para intercambiar',
-                  style: TextStyle(color: FLC.textMuted, fontSize: 11)),
+              Text('$_benchCount/4',
+                  style: TextStyle(color: FLC.textMuted, fontSize: 12)),
             ],
           ),
-          const SizedBox(height: 10),
-          if (bench.isEmpty)
-            Text('Sin suplentes para esta formación',
-                style: TextStyle(color: FLC.textMuted, fontSize: 12))
-          else
-            _rowOf(bench.map(_chip).toList()),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [for (final id in _benchIds) _benchChip(id)],
+          ),
         ],
       ),
     );
   }
 
-  Widget _selPanel() {
-    final p = _sel!;
-    final isCap = _captainId == p.id;
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        color: FLC.green.withValues(alpha: 0.10),
-        border: Border.all(color: FLC.green.withValues(alpha: 0.5)),
+  Widget _benchChip(String slotId) {
+    final p = _assign[slotId];
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _onSlotTap(slotId, null),
+      child: SizedBox(
+        width: 64,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (p == null)
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.07),
+                  border: Border.all(color: Colors.white24, width: 1.5),
+                ),
+                child: const Icon(Icons.add, color: Colors.white38, size: 20),
+              )
+            else
+              _TeamBadge(team: p.team, size: 44),
+            const SizedBox(height: 4),
+            Text(
+              p == null ? 'Suplente' : p.name.split(' ').last,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: p == null ? Colors.white38 : Colors.white,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
       ),
-      child: Row(
+    );
+  }
+}
+
+// ── Pintura de la cancha (líneas) ──────────────────────────────────────────────
+class _PitchPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.12)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4;
+    final w = size.width, h = size.height;
+    const m = 8.0;
+    canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(m, m, w - 2 * m, h - 2 * m), const Radius.circular(10)),
+        paint);
+    canvas.drawLine(Offset(m, h / 2), Offset(w - m, h / 2), paint);
+    canvas.drawCircle(Offset(w / 2, h / 2), w * 0.14, paint);
+    canvas.drawCircle(Offset(w / 2, h / 2), 2.5, paint..style = PaintingStyle.fill);
+    paint.style = PaintingStyle.stroke;
+    final aw = w * 0.46, ah = h * 0.11;
+    canvas.drawRect(Rect.fromLTWH((w - aw) / 2, m, aw, ah), paint);
+    canvas.drawRect(Rect.fromLTWH((w - aw) / 2, h - m - ah, aw, ah), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
+}
+
+// ── Bottom sheet: elegir jugador para un slot ──────────────────────────────────
+class _PlayerPicker extends StatelessWidget {
+  final List<Player> players;
+  final String posLabel;
+  final ValueChanged<Player> onPick;
+  const _PlayerPicker(
+      {required this.players, required this.posLabel, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.7),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 10),
+            Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+              child: Row(
+                children: [
+                  Text('Elegí un jugador · $posLabel',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15)),
+                  const Spacer(),
+                  Text('${players.length} disp.',
+                      style: TextStyle(color: FLC.textMuted, fontSize: 12)),
+                ],
+              ),
+            ),
+            if (players.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('No hay jugadores disponibles de esa posición.',
+                    style: TextStyle(color: FLC.textMuted, fontSize: 13)),
+              )
+            else
+              Flexible(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  itemCount: players.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: Colors.white10),
+                  itemBuilder: (_, i) {
+                    final p = players[i];
+                    return InkWell(
+                      onTap: () => onPick(p),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 8),
+                        child: Row(
+                          children: [
+                            _TeamBadge(team: p.team, size: 34),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(p.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5)),
+                                  Text(
+                                      '${p.team.shortName} · ${_posShort(p.position)}',
+                                      style: TextStyle(
+                                          color: FLC.textMuted, fontSize: 11)),
+                                ],
+                              ),
+                            ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text('\$${p.price.toStringAsFixed(2)}M',
+                                    style: const TextStyle(
+                                        color: Color(0xFF7CE0B0),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12.5)),
+                                Text('${p.points} pts',
+                                    style: TextStyle(
+                                        color: FLC.textMuted, fontSize: 11)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Bottom sheet: acciones sobre un jugador ya puesto ──────────────────────────
+class _SlotMenu extends StatelessWidget {
+  final Player player;
+  final bool isCaptain;
+  final VoidCallback onCaptain, onChange, onRemove;
+  const _SlotMenu(
+      {required this.player,
+      required this.isCaptain,
+      required this.onCaptain,
+      required this.onChange,
+      required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(IconData ic, String label, VoidCallback onTap, {Color? c}) =>
+        ListTile(
+          leading: Icon(ic, color: c ?? Colors.white),
+          title: Text(label,
+              style: TextStyle(
+                  color: c ?? Colors.white, fontWeight: FontWeight.w600)),
+          onTap: onTap,
+        );
+    return SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          _TeamBadge(team: p.team, size: 36),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: 10),
+          Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 4),
+            child: Row(
               children: [
-                Text(p.name,
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w800),
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text('Toca otro de su posición para intercambiar',
-                    style: TextStyle(color: FLC.textMuted, fontSize: 11)),
+                _TeamBadge(team: player.team, size: 34),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(player.name,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15),
+                      overflow: TextOverflow.ellipsis),
+                ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          TextButton(
-            onPressed: () => setState(() {
-              _captainId = isCap ? null : p.id;
-              _sel = null;
-            }),
-            style: TextButton.styleFrom(
-              backgroundColor: isCap ? Colors.white12 : FLC.green,
-              foregroundColor: isCap ? Colors.white : Colors.black,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-            child: Text(isCap ? 'Quitar capitán' : 'Hacer capitán',
-                style: const TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 12)),
-          ),
+          tile(isCaptain ? Icons.star : Icons.star_border,
+              isCaptain ? 'Quitar capitán' : 'Hacer capitán', onCaptain,
+              c: FLC.green),
+          tile(Icons.swap_horiz_rounded, 'Cambiar jugador', onChange),
+          tile(Icons.close_rounded, 'Quitar de la alineación', onRemove,
+              c: const Color(0xFFef4444)),
+          const SizedBox(height: 8),
         ],
       ),
     );
@@ -1016,6 +1281,50 @@ class _AlineacionViewState extends State<_AlineacionView> {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+// Tira de economía real (caja / patrimonio / plantel) desde Supabase.
+class _EconomyStrip extends StatelessWidget {
+  final ManagerState state;
+  const _EconomyStrip({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(String label, String value, {Color? c}) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label,
+                  style: const TextStyle(
+                      color: FLC.textMuted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(value,
+                  style: TextStyle(
+                      color: c ?? Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900)),
+            ],
+          ),
+        );
+    String m(int usd) => '\$${(usd / 1000000).toStringAsFixed(2)}M';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: Colors.white.withValues(alpha: 0.05),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          cell('Caja', m(state.team.cashUsd), c: FLC.green),
+          cell('Patrimonio', m(state.patrimonioUsd)),
+          cell('Plantel', '${state.squadSize} jug.'),
+        ],
+      ),
+    );
+  }
+}
 
 /// Convierte millones (1.09) → "1.090.000"
 String _fmtPrice(double millions) {

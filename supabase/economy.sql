@@ -1,0 +1,299 @@
+-- ============================================================================
+-- Chilean Fantasy — Modelo de economía (Supabase / Postgres)
+-- ----------------------------------------------------------------------------
+-- Correr en el SQL editor de Supabase. Idempotente (se puede re-correr).
+--
+-- Arquitectura:
+--   * Supabase  = datos de USUARIO (manager, plantel, caja, ledger) + auth.
+--   * player_market / player_round_points = ESPEJO del feed del scraper
+--     (lo upsertea el admin con la service key tras cada rebuild).
+--   * El saldo SOLO cambia vía funciones (buy/sell/settle). Edición directa
+--     del usuario está bloqueada por triggers (anti-trampa).
+-- ============================================================================
+
+create extension if not exists pgcrypto;
+
+-- ── Config (tunables) ───────────────────────────────────────────────────────
+create table if not exists public.economy_config (
+  id                  int  primary key default 1,
+  initial_budget_usd  bigint  not null default 12000000,   -- $12M
+  rate_punto_usd      integer not null default 10000,       -- puntos→dinero
+  squad_max           int     not null default 25,
+  squad_min           int     not null default 15,
+  clause_pct          numeric not null default 1.66,        -- cláusula = 166% del valor
+  sell_rule           text    not null default 'market'     -- 'market' (Comunio) | 'fpl_50'
+);
+insert into public.economy_config (id) values (1) on conflict (id) do nothing;
+
+-- ── Espejo del mercado (lo escribe el admin con service_role) ───────────────
+create table if not exists public.player_market (
+  player_id          bigint primary key,
+  name               text,
+  position           text,                 -- POR/DEF/MED/DEL
+  team_name          text,
+  current_price_usd  integer not null default 200000,
+  last_round         integer,
+  updated_at         timestamptz not null default now()
+);
+
+-- Puntos por jugador y jornada (para el cierre puntos→dinero)
+create table if not exists public.player_round_points (
+  player_id bigint  not null,
+  round     integer not null,
+  points    integer not null default 0,
+  primary key (player_id, round)
+);
+
+-- ── Tablas del manager ──────────────────────────────────────────────────────
+create table if not exists public.manager_team (
+  id                 uuid primary key default gen_random_uuid(),
+  user_id            uuid not null references auth.users(id) on delete cascade,
+  league_id          uuid,
+  cash_usd           bigint  not null default 12000000,
+  formation          text    not null default '4-4-2',
+  captain_player_id  bigint,
+  total_points       integer not null default 0,
+  created_at         timestamptz not null default now(),
+  unique (user_id, league_id)
+);
+
+create table if not exists public.squad_holding (
+  id                  uuid primary key default gen_random_uuid(),
+  manager_team_id     uuid not null references public.manager_team(id) on delete cascade,
+  player_id           bigint  not null,
+  purchase_price_usd  integer not null,
+  purchased_round     integer,
+  shield_extra_usd    integer not null default 0,
+  slot                text,                 -- 'GK0','DEF1',...,'FWD2','BN0'..'BN3' o null
+  created_at          timestamptz not null default now(),
+  unique (manager_team_id, player_id)
+);
+
+create table if not exists public.ledger (
+  id              uuid primary key default gen_random_uuid(),
+  manager_team_id uuid not null references public.manager_team(id) on delete cascade,
+  type            text not null,            -- buy/sell/clause_in/clause_out/points_income/shield
+  player_id       bigint,
+  amount_usd      bigint not null,          -- + entra, − sale
+  round           integer,
+  created_at      timestamptz not null default now()
+);
+
+create table if not exists public.round_settlement (
+  round       integer primary key,
+  settled_at  timestamptz not null default now(),
+  managers    integer not null default 0
+);
+
+-- ── Triggers anti-trampa ────────────────────────────────────────────────────
+-- En la creación, fuerza caja = presupuesto inicial y puntos = 0.
+create or replace function public._mt_init() returns trigger
+language plpgsql as $$
+begin
+  new.cash_usd     := (select initial_budget_usd from public.economy_config where id = 1);
+  new.total_points := 0;
+  return new;
+end; $$;
+drop trigger if exists mt_init on public.manager_team;
+create trigger mt_init before insert on public.manager_team
+  for each row execute function public._mt_init();
+
+-- El usuario puede editar formacion/capitan, pero NO cash_usd ni total_points
+-- (solo las funciones de economía, que setean el flag app.econ='1').
+create or replace function public._mt_guard() returns trigger
+language plpgsql as $$
+begin
+  if (new.cash_usd is distinct from old.cash_usd
+      or new.total_points is distinct from old.total_points)
+     and coalesce(current_setting('app.econ', true), '') <> '1' then
+    raise exception 'cash_usd/total_points solo cambian vía funciones de economía';
+  end if;
+  return new;
+end; $$;
+drop trigger if exists mt_guard on public.manager_team;
+create trigger mt_guard before update on public.manager_team
+  for each row execute function public._mt_guard();
+
+-- En holdings el usuario solo puede cambiar el slot (alineación); el resto y
+-- los insert/delete van por funciones.
+create or replace function public._holding_guard() returns trigger
+language plpgsql as $$
+begin
+  if coalesce(current_setting('app.econ', true), '') = '1' then
+    return new;
+  end if;
+  if new.player_id          is distinct from old.player_id
+     or new.purchase_price_usd is distinct from old.purchase_price_usd
+     or new.manager_team_id  is distinct from old.manager_team_id
+     or new.shield_extra_usd is distinct from old.shield_extra_usd then
+    raise exception 'Solo se puede cambiar el slot (alineación) directamente';
+  end if;
+  return new;
+end; $$;
+drop trigger if exists holding_guard on public.squad_holding;
+create trigger holding_guard before update on public.squad_holding
+  for each row execute function public._holding_guard();
+
+-- ── RLS ─────────────────────────────────────────────────────────────────────
+alter table public.player_market        enable row level security;
+alter table public.player_round_points  enable row level security;
+alter table public.economy_config        enable row level security;
+alter table public.manager_team          enable row level security;
+alter table public.squad_holding         enable row level security;
+alter table public.ledger                enable row level security;
+
+-- Mercado y config: lectura pública; escritura solo service_role (bypassa RLS).
+drop policy if exists pm_read  on public.player_market;
+create policy pm_read  on public.player_market       for select using (true);
+drop policy if exists prp_read on public.player_round_points;
+create policy prp_read on public.player_round_points for select using (true);
+drop policy if exists cfg_read on public.economy_config;
+create policy cfg_read on public.economy_config      for select using (true);
+
+-- manager_team: el dueño puede ver/crear/editar(formación,capitán)/borrar su equipo.
+drop policy if exists mt_sel on public.manager_team;
+create policy mt_sel on public.manager_team for select using (user_id = auth.uid());
+drop policy if exists mt_ins on public.manager_team;
+create policy mt_ins on public.manager_team for insert with check (user_id = auth.uid());
+drop policy if exists mt_upd on public.manager_team;
+create policy mt_upd on public.manager_team for update using (user_id = auth.uid());
+drop policy if exists mt_del on public.manager_team;
+create policy mt_del on public.manager_team for delete using (user_id = auth.uid());
+
+-- squad_holding: SELECT y UPDATE(slot) del dueño. INSERT/DELETE solo por funciones.
+drop policy if exists sh_sel on public.squad_holding;
+create policy sh_sel on public.squad_holding for select
+  using (exists (select 1 from public.manager_team m
+                 where m.id = manager_team_id and m.user_id = auth.uid()));
+drop policy if exists sh_upd on public.squad_holding;
+create policy sh_upd on public.squad_holding for update
+  using (exists (select 1 from public.manager_team m
+                 where m.id = manager_team_id and m.user_id = auth.uid()));
+
+-- ledger: solo lectura del dueño (lo escriben las funciones).
+drop policy if exists lg_sel on public.ledger;
+create policy lg_sel on public.ledger for select
+  using (exists (select 1 from public.manager_team m
+                 where m.id = manager_team_id and m.user_id = auth.uid()));
+
+-- ── Helpers ─────────────────────────────────────────────────────────────────
+-- Valor de venta según la regla configurada.
+create or replace function public.sell_value(p_player bigint, p_purchase integer)
+returns bigint language sql stable set search_path = public as $$
+  select case (select sell_rule from economy_config where id = 1)
+    when 'fpl_50' then
+      p_purchase + floor(greatest(0,
+        coalesce((select current_price_usd from player_market where player_id = p_player), p_purchase) - p_purchase) / 2)::bigint
+    else
+      coalesce((select current_price_usd from player_market where player_id = p_player), p_purchase)::bigint
+  end;
+$$;
+
+-- Cláusula de un holding = valor_actual * clause_pct + blindaje (>= valor_actual).
+create or replace function public.clause_usd(p_holding uuid)
+returns bigint language sql stable set search_path = public as $$
+  select greatest(pm.current_price_usd,
+                  round(pm.current_price_usd * c.clause_pct)::bigint) + sh.shield_extra_usd
+  from squad_holding sh
+  join player_market pm on pm.player_id = sh.player_id
+  cross join economy_config c
+  where sh.id = p_holding and c.id = 1;
+$$;
+
+-- ── Función: comprar jugador (a valor de mercado) ───────────────────────────
+create or replace function public.buy_player(p_manager uuid, p_player bigint, p_slot text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_price integer; v_round integer; v_cash bigint; v_size int;
+begin
+  if not exists (select 1 from manager_team m where m.id = p_manager and m.user_id = auth.uid()) then
+    raise exception 'No autorizado';
+  end if;
+  select current_price_usd, last_round into v_price, v_round from player_market where player_id = p_player;
+  if v_price is null then raise exception 'Jugador sin precio en el mercado'; end if;
+  if exists (select 1 from squad_holding where manager_team_id = p_manager and player_id = p_player) then
+    raise exception 'Ya tienes a ese jugador';
+  end if;
+  select cash_usd into v_cash from manager_team where id = p_manager for update;
+  if v_cash < v_price then raise exception 'Saldo insuficiente'; end if;
+  select count(*) into v_size from squad_holding where manager_team_id = p_manager;
+  if v_size >= (select squad_max from economy_config where id = 1) then
+    raise exception 'Plantel lleno';
+  end if;
+
+  perform set_config('app.econ', '1', true);
+  insert into squad_holding (manager_team_id, player_id, purchase_price_usd, purchased_round, slot)
+    values (p_manager, p_player, v_price, v_round, p_slot);
+  update manager_team set cash_usd = cash_usd - v_price where id = p_manager;
+  insert into ledger (manager_team_id, type, player_id, amount_usd, round)
+    values (p_manager, 'buy', p_player, -v_price, v_round);
+end; $$;
+
+-- ── Función: vender jugador ─────────────────────────────────────────────────
+create or replace function public.sell_player(p_holding uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_mgr uuid; v_player bigint; v_purchase integer; v_value bigint; v_round integer;
+begin
+  select sh.manager_team_id, sh.player_id, sh.purchase_price_usd
+    into v_mgr, v_player, v_purchase
+  from squad_holding sh where sh.id = p_holding;
+  if v_mgr is null then raise exception 'Holding inexistente'; end if;
+  if not exists (select 1 from manager_team m where m.id = v_mgr and m.user_id = auth.uid()) then
+    raise exception 'No autorizado';
+  end if;
+  v_value := public.sell_value(v_player, v_purchase);
+  select last_round into v_round from player_market where player_id = v_player;
+
+  perform set_config('app.econ', '1', true);
+  update manager_team
+     set cash_usd          = cash_usd + v_value,
+         captain_player_id  = nullif(captain_player_id, v_player)
+   where id = v_mgr;
+  delete from squad_holding where id = p_holding;
+  insert into ledger (manager_team_id, type, player_id, amount_usd, round)
+    values (v_mgr, 'sell', v_player, v_value, v_round);
+end; $$;
+
+-- ── Función: cierre de jornada (puntos→dinero) — SOLO service_role ──────────
+create or replace function public.settle_round(p_round integer)
+returns integer language plpgsql security definer set search_path = public as $$
+declare v_rate integer; v_n int := 0; r record;
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Solo service_role puede cerrar jornada';
+  end if;
+  if exists (select 1 from round_settlement where round = p_round) then
+    raise exception 'La jornada % ya fue cerrada', p_round;
+  end if;
+  select rate_punto_usd into v_rate from economy_config where id = 1;
+
+  perform set_config('app.econ', '1', true);
+  for r in
+    select m.id as mgr,
+           coalesce(sum(prp.points
+             * case when sh.player_id = m.captain_player_id then 2 else 1 end), 0) as pts
+    from manager_team m
+    join squad_holding sh
+      on sh.manager_team_id = m.id and sh.slot is not null and sh.slot not like 'BN%'
+    join player_round_points prp
+      on prp.player_id = sh.player_id and prp.round = p_round
+    group by m.id
+  loop
+    update manager_team
+       set cash_usd     = cash_usd + r.pts * v_rate,
+           total_points = total_points + r.pts
+     where id = r.mgr;
+    insert into ledger (manager_team_id, type, amount_usd, round)
+      values (r.mgr, 'points_income', r.pts * v_rate, p_round);
+    v_n := v_n + 1;
+  end loop;
+
+  insert into round_settlement (round, managers) values (p_round, v_n);
+  return v_n;
+end; $$;
+
+-- Permisos sobre las funciones
+revoke all on function public.settle_round(integer) from public, anon, authenticated;
+grant execute on function public.buy_player(uuid, bigint, text) to authenticated;
+grant execute on function public.sell_player(uuid)             to authenticated;
+grant execute on function public.sell_value(bigint, integer)   to authenticated;
+grant execute on function public.clause_usd(uuid)              to authenticated;

@@ -268,7 +268,10 @@ def players_latest(round: int = 1):
                     prev = history.get(sorted_rounds[i + 1], 0)
                     pts.append(curr - prev)
                 else:
-                    pts.append(curr)  # primera jornada conocida, no hay anterior
+                    # No hay snapshot anterior (ej: se publica desde J10, no existe J9).
+                    # NO mostrar el acumulado como si fuera una jornada (daba +46 falsos).
+                    # Se omite; al publicarse más fechas habrá 5 deltas reales. (Matias 2026-06-05)
+                    break
             return pts
 
         result = []

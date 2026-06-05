@@ -12,7 +12,7 @@ import 'player_detail_screen.dart';
 // ── helpers ───────────────────────────────────────────────────────────────────
 
 enum _Tab  { libre, varianzas }
-enum _Sort { pts, price, trend }
+enum _Sort { pts, price, trend, nombre }
 
 String _posLabel(PlayerPosition p) {
   switch (p) {
@@ -42,9 +42,8 @@ Color _posPlayerColor(PlayerPosition p) {
   }
 }
 
-/// Deterministic fake variance from player id (no real data).
-double _fakeChange(Player p) =>
-    (p.id.hashCode % 21 - 10) * 0.25; // range -2.5 → +2.5
+/// Varianza de precio real (de la API). Null si no hay dato de jornada anterior.
+double? _realChange(Player p) => p.priceChange;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Screen
@@ -59,7 +58,7 @@ class PlayersScreen extends StatefulWidget {
 
 class _PlayersScreenState extends State<PlayersScreen> {
   _Tab  _tab  = _Tab.libre;
-  _Sort _sort = _Sort.pts;
+  _Sort _sort = _Sort.price;
   String _posFilter = 'TODOS';
 
   final _searchCtrl = TextEditingController();
@@ -72,27 +71,49 @@ class _PlayersScreenState extends State<PlayersScreen> {
     super.dispose();
   }
 
+  /// Normaliza una cadena eliminando tildes para búsqueda sin acento.
+  static String _norm(String s) => s
+      .toLowerCase()
+      .replaceAll('á', 'a').replaceAll('à', 'a').replaceAll('â', 'a')
+      .replaceAll('é', 'e').replaceAll('è', 'e').replaceAll('ê', 'e')
+      .replaceAll('í', 'i').replaceAll('ì', 'i').replaceAll('î', 'i')
+      .replaceAll('ó', 'o').replaceAll('ò', 'o').replaceAll('ô', 'o')
+      .replaceAll('ú', 'u').replaceAll('ù', 'u').replaceAll('û', 'u')
+      .replaceAll('ü', 'u').replaceAll('ñ', 'n');
+
   List<Player> _filter(List<Player> source) {
-    final q = _searchCtrl.text.trim().toLowerCase();
+    final q = _norm(_searchCtrl.text.trim());
 
     var list = source.where((p) {
       final matchPos = _posFilter == 'TODOS' || _posLabel(p.position) == _posFilter;
       final matchQ   = q.isEmpty
-          || p.name.toLowerCase().contains(q)
-          || p.team.name.toLowerCase().contains(q)
-          || p.team.shortName.toLowerCase().contains(q);
+          || _norm(p.name).contains(q)
+          || _norm(p.team.name).contains(q)
+          || _norm(p.team.shortName).contains(q);
       return matchPos && matchQ;
     }).toList();
 
     if (_tab == _Tab.varianzas) {
-      list.sort((a, b) =>
-          _fakeChange(b).abs().compareTo(_fakeChange(a).abs()));
+      // Ordenar por cambio de precio absoluto; empate → nombre; sin dato al final
+      list.sort((a, b) {
+        final ca = _realChange(a)?.abs() ?? -1;
+        final cb = _realChange(b)?.abs() ?? -1;
+        final cmp = cb.compareTo(ca);
+        return cmp != 0 ? cmp : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
     } else {
       list.sort((a, b) {
         switch (_sort) {
-          case _Sort.pts:   return b.points.compareTo(a.points);
-          case _Sort.price: return b.price.compareTo(a.price);
-          case _Sort.trend: return _fakeChange(b).compareTo(_fakeChange(a));
+          case _Sort.pts:    return b.points.compareTo(a.points) != 0
+              ? b.points.compareTo(a.points)
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          case _Sort.price:  return b.price.compareTo(a.price) != 0
+              ? b.price.compareTo(a.price)
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          case _Sort.trend:  return (_realChange(b) ?? 0).compareTo(_realChange(a) ?? 0) != 0
+              ? (_realChange(b) ?? 0).compareTo(_realChange(a) ?? 0)
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          case _Sort.nombre: return a.name.toLowerCase().compareTo(b.name.toLowerCase());
         }
       });
     }
@@ -107,7 +128,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
       return const Center(child: CircularProgressIndicator(color: FLC.green));
     }
 
-    final source   = c.marketPlayers.isNotEmpty ? c.marketPlayers : c.players;
+    final source   = c.players;
     final filtered = _filter(source);
 
     return Column(
@@ -163,7 +184,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
                       final p      = filtered[i];
                       final isTop  = i == 0 &&
                           _tab == _Tab.libre &&
-                          _sort == _Sort.pts;
+                          (_sort == _Sort.pts || _sort == _Sort.price);
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: _PlayerRow(
@@ -171,7 +192,7 @@ class _PlayersScreenState extends State<PlayersScreen> {
                           mode:      _tab,
                           rank:      _tab == _Tab.varianzas ? i + 1 : null,
                           highlight: isTop,
-                          change:    _fakeChange(p),
+                          change:    _realChange(p),
                           onTap:     () => Navigator.of(ctx).pushNamed(
                             AppRoutes.playerDetail,
                             arguments: PlayerDetailArgs(player: p),
@@ -213,61 +234,6 @@ class _PlayersScreenState extends State<PlayersScreen> {
               ),
             ),
           ],
-        ),
-        const Spacer(),
-        // Budget pill (static mock)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: const Alignment(-0.5, -1),
-              end:   const Alignment(0.5, 1),
-              colors: [
-                FLC.green.withValues(alpha: 0.16),
-                FLC.green.withValues(alpha: 0.05),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: FLC.green.withValues(alpha: 0.28)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'SALDO',
-                style: TextStyle(
-                  color:      FLC.green.withValues(alpha: 0.9),
-                  fontSize:   9.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text.rich(
-                TextSpan(children: [
-                  const TextSpan(
-                    text: '\$45.30',
-                    style: TextStyle(
-                      color:      Colors.white,
-                      fontSize:   17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      height: 1,
-                    ),
-                  ),
-                  TextSpan(
-                    text: 'M',
-                    style: TextStyle(
-                      color:      FLC.green,
-                      fontSize:   12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ]),
-              ),
-            ],
-          ),
         ),
       ],
     );
@@ -469,9 +435,10 @@ class _SortRow extends StatelessWidget {
   const _SortRow({required this.sort, required this.onChange});
 
   static const _opts = [
-    (_Sort.pts,   'Puntos'),
-    (_Sort.price, 'Precio'),
-    (_Sort.trend, 'Tendencia'),
+    (_Sort.pts,    'Puntos'),
+    (_Sort.price,  'Precio'),
+    (_Sort.trend,  'Tendencia'),
+    (_Sort.nombre, 'Nombre'),
   ];
 
   @override
@@ -611,7 +578,7 @@ class _PlayerRow extends StatelessWidget {
   final _Tab         mode;
   final int?         rank;
   final bool         highlight;
-  final double       change;
+  final double?      change;   // null = sin dato de jornada anterior
   final VoidCallback onTap;
 
   const _PlayerRow({
@@ -628,9 +595,12 @@ class _PlayerRow extends StatelessWidget {
     final isVar = mode == _Tab.varianzas;
     final posC  = _posPlayerColor(player.position);
 
-    final up   = change > 0;
-    final flat = change == 0.0;
-    final varColor  = flat ? FLC.textSecondary : (up ? FLC.green : FLC.red);
+    final hasChange = change != null;
+    final up   = hasChange && change! > 0;
+    final flat = !hasChange || change == 0.0;
+    final varColor  = !hasChange
+        ? FLC.textMuted
+        : (flat ? FLC.textSecondary : (up ? FLC.green : FLC.red));
     final varBg     = flat
         ? const Color(0x0AFFFFFF)
         : (up ? const Color(0x1A1FD672) : const Color(0x1AFF5468));
@@ -883,13 +853,13 @@ class _PriceCluster extends StatelessWidget {
 // ── Varianzas cluster ─────────────────────────────────────────
 
 class _VarCluster extends StatelessWidget {
-  final double change;
-  final double price;
-  final Color  varColor;
-  final Color  varBg;
-  final Color  varBorder;
-  final bool   flat;
-  final bool   up;
+  final double? change;   // null = sin dato
+  final double  price;
+  final Color   varColor;
+  final Color   varBg;
+  final Color   varBorder;
+  final bool    flat;
+  final bool    up;
 
   const _VarCluster({
     required this.change,
@@ -903,9 +873,53 @@ class _VarCluster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final noData = change == null;
+
+    // Sin dato: mostrar "—" con fondo neutro en vez de "?—"
+    if (noData) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color:        const Color(0x0AFFFFFF),
+              borderRadius: BorderRadius.circular(12),
+              border:       Border.all(color: const Color(0x0FFFFFFF)),
+            ),
+            child: Text(
+              '—',
+              style: TextStyle(
+                color:      FLC.textMuted,
+                fontWeight: FontWeight.w700,
+                fontSize:   15,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                text: 'actual ',
+                style: TextStyle(color: FLC.textMuted, fontSize: 12),
+              ),
+              TextSpan(
+                text: '\$${(price / 1e6).toStringAsFixed(2)}M',
+                style: TextStyle(
+                  color:      FLC.green,
+                  fontWeight: FontWeight.w800,
+                  fontSize:   12,
+                ),
+              ),
+            ]),
+          ),
+        ],
+      );
+    }
+
     final arrow = flat ? '–' : (up ? '▲' : '▼');
     final sign  = flat ? '' : (up ? '+' : '−');
-    final str   = '\$${change.abs().toStringAsFixed(2)}M';
+    final str   = '\$${change!.abs().toStringAsFixed(2)}M';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,

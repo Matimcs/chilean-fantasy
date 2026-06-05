@@ -93,6 +93,9 @@ class BackendFantasyRepository implements FantasyRepository {
       final rawChange = m['price_change'] as num?;
       final priceChange = rawChange != null ? _normalizeDelta(rawChange) : null;
 
+      final rawChange5 = m['price_change_5'] as num?;
+      final priceChange5 = rawChange5 != null ? _normalizeDelta(rawChange5) : null;
+
       // round_points: lista de puntos por jornada, más reciente primero
       final rawRoundPoints = m['round_points'] as List<dynamic>?;
       final roundPoints = rawRoundPoints
@@ -109,6 +112,7 @@ class BackendFantasyRepository implements FantasyRepository {
         price: _normalizePrice(m['price'] as num?),
         points: (m['points'] as num?)?.toInt() ?? 0,
         priceChange: priceChange,
+        priceChange5: priceChange5,
         roundPoints: roundPoints,
       );
     }).toList();

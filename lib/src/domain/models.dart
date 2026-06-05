@@ -26,6 +26,7 @@ class Player {
   final double price;        // en millones de USD (ej: 1.09 = $1.09M)
   final int points;
   final double? priceChange; // diferencia de precio vs jornada anterior (en millones); null si no hay dato
+  final double? priceChange5; // variación de precio en las últimas 5 fechas (en millones); null si no hay dato
   /// Puntos por jornada. Índice 0 = jornada más reciente, índice 4 = la más antigua.
   /// Puede tener menos de 5 elementos si el jugador tiene pocas jornadas jugadas.
   final List<int> roundPoints;
@@ -38,6 +39,7 @@ class Player {
     required this.price,
     required this.points,
     this.priceChange,
+    this.priceChange5,
     this.roundPoints = const [],
   });
 }

@@ -68,9 +68,9 @@ class _Ideal11ScreenState extends State<Ideal11Screen> {
     List<Player> best(PlayerPosition pos, int n) =>
         (c.players.where((p) => p.position == pos).toList()
               ..sort((a, b) {
-                final pd = b.points.compareTo(a.points);
-                // Si empatan en puntos (ej. datos reales aún sin stats), usa precio
-                return pd != 0 ? pd : b.price.compareTo(a.price);
+                // 11 ideal por PRECIO (los más valiosos por posición). Empate → puntos.
+                final pd = b.price.compareTo(a.price);
+                return pd != 0 ? pd : b.points.compareTo(a.points);
               }))
             .take(n)
             .toList();
@@ -84,7 +84,7 @@ class _Ideal11ScreenState extends State<Ideal11Screen> {
 
     final captain = empty
         ? null
-        : all.reduce((a, b) => a.points >= b.points ? a : b);
+        : all.reduce((a, b) => a.price >= b.price ? a : b);
 
     final totalPrice = all.fold<double>(0.0, (s, p) => s + p.price);
 

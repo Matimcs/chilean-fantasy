@@ -25,7 +25,7 @@ class LeagueHomeArgs {
 // Presupuesto inicial (fácil de cambiar)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const double _kBudget = 10.0; // $10M
+const double _kBudget = 12.0; // $12M
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shell principal con bottom nav
@@ -43,7 +43,7 @@ class _LeagueHomeScreenState extends State<LeagueHomeScreen> {
   List<Player> _myTeam = [];
   bool _teamGenerated = false;
 
-  // ── Genera equipo 1+5+5+3 con costo total ≈ _kBudget ────────────────────
+  // ── Genera equipo 2+5+5+3 (15 jug.) con costo total ≈ _kBudget ──────────
   //
   // Algoritmo greedy por slot:
   //   targetPrice = presupuesto_restante / slots_restantes
@@ -54,7 +54,7 @@ class _LeagueHomeScreenState extends State<LeagueHomeScreen> {
 
     final rng = Random();
     double remaining = _kBudget;
-    int slotsLeft = 14; // 1+5+5+3
+    int slotsLeft = 15; // 2+5+5+3 (11 titulares + 4 banca)
     final team = <Player>[];
 
     void pickFromPool(List<Player> pool, int count) {
@@ -78,7 +78,7 @@ class _LeagueHomeScreenState extends State<LeagueHomeScreen> {
     }
 
     pickFromPool(
-        allPlayers.where((p) => p.position == PlayerPosition.arquero).toList(), 1);
+        allPlayers.where((p) => p.position == PlayerPosition.arquero).toList(), 2);
     pickFromPool(
         allPlayers.where((p) => p.position == PlayerPosition.defensa).toList(), 5);
     pickFromPool(
@@ -332,7 +332,7 @@ class _InicioTab extends StatelessWidget {
                 // ── Jugadores destacados ──────────────────────────────
                 _SectionTitle(
                   title: 'Jugadores destacados',
-                  subtitle: 'Los mejores por puntos esta temporada',
+                  subtitle: 'Los que más subieron de precio (últimas 5 fechas)',
                 ),
                 const SizedBox(height: 10),
                 _TopPlayers(players: c.players),
@@ -463,7 +463,7 @@ class _EquipoTabState extends State<_EquipoTab> {
                             color: FLC.green, strokeWidth: 2))
                     : _subTab == 0
                         ? _PlantillaView(team: team)
-                        : const _AlineacionView(),
+                        : _AlineacionView(team: team),
               ),
             ],
           ),
@@ -660,31 +660,354 @@ class _PlantillaView extends StatelessWidget {
   }
 }
 
-// ── Vista Alineación (placeholder) ────────────────────────────────────────────
+// ── Vista Alineación ──────────────────────────────────────────────────────────
 
-class _AlineacionView extends StatelessWidget {
-  const _AlineacionView();
+/// Formaciones disponibles (defensas-medios-delanteros; +1 arquero = 11).
+const List<String> _kFormations = [
+  '5-4-1', '5-3-2', '5-2-3', '4-5-1', '4-4-2', '4-3-3',
+  '4-2-4', '3-6-1', '3-5-2', '3-4-3', '3-3-4',
+];
+
+List<int> _fmCounts(String f) => f.split('-').map(int.parse).toList(); // [def, mid, fwd]
+
+class _AlineacionView extends StatefulWidget {
+  final List<Player> team;
+  const _AlineacionView({required this.team});
+
+  @override
+  State<_AlineacionView> createState() => _AlineacionViewState();
+}
+
+class _AlineacionViewState extends State<_AlineacionView> {
+  String _formation = '4-4-2';
+  String? _captainId;
+  Player? _sel;
+  late Map<PlayerPosition, List<Player>> _byPos;
+
+  @override
+  void initState() {
+    super.initState();
+    _rebuild();
+  }
+
+  @override
+  void didUpdateWidget(covariant _AlineacionView old) {
+    super.didUpdateWidget(old);
+    if (old.team != widget.team) _rebuild();
+  }
+
+  void _rebuild() {
+    // Por posición, ordenados por puntos. Los primeros N (según formación) son titulares.
+    _byPos = {
+      for (final pos in PlayerPosition.values)
+        pos: (widget.team.where((p) => p.position == pos).toList()
+          ..sort((a, b) => b.points.compareTo(a.points))),
+    };
+  }
+
+  int _count(PlayerPosition pos) {
+    final c = _fmCounts(_formation);
+    return switch (pos) {
+      PlayerPosition.arquero => 1,
+      PlayerPosition.defensa => c[0],
+      PlayerPosition.volante => c[1],
+      PlayerPosition.delantero => c[2],
+    };
+  }
+
+  List<Player> _starters(PlayerPosition pos) =>
+      (_byPos[pos] ?? const []).take(_count(pos)).toList();
+
+  List<Player> get _bench {
+    final out = <Player>[];
+    for (final pos in PlayerPosition.values) {
+      out.addAll((_byPos[pos] ?? const []).skip(_count(pos)));
+    }
+    return out;
+  }
+
+  void _tap(Player p) {
+    if (_sel == null) {
+      setState(() => _sel = p);
+    } else if (_sel!.id == p.id) {
+      setState(() => _sel = null);
+    } else if (_sel!.position == p.position) {
+      // Intercambiar dentro de la posición (titular ↔ banca o titular ↔ titular)
+      final list = _byPos[p.position]!;
+      final i = list.indexWhere((x) => x.id == _sel!.id);
+      final j = list.indexWhere((x) => x.id == p.id);
+      if (i >= 0 && j >= 0) {
+        final t = list[i];
+        list[i] = list[j];
+        list[j] = t;
+      }
+      setState(() => _sel = null);
+    } else {
+      setState(() => _sel = p); // distinta posición → reselecciona
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      children: [
+        _formationBar(),
+        const SizedBox(height: 14),
+        _pitch(),
+        const SizedBox(height: 14),
+        if (_sel != null) _selPanel() else _benchPanel(),
+      ],
+    );
+  }
+
+  Widget _formationBar() {
+    return SizedBox(
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _kFormations.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final f = _kFormations[i];
+          final on = f == _formation;
+          return GestureDetector(
+            onTap: () => setState(() {
+              _formation = f;
+              _sel = null;
+            }),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: on ? FLC.green : Colors.white10,
+                border: Border.all(color: on ? FLC.green : Colors.white24),
+              ),
+              child: Text(f,
+                  style: TextStyle(
+                      color: on ? Colors.black : Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13)),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _pitch() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0E3D24), Color(0xFF0A2A19)],
+        ),
+        border: Border.all(color: Colors.white10),
+      ),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.sports_soccer_rounded,
-              size: 48, color: FLC.textMuted),
-          SizedBox(height: 14),
-          Text(
-            'Vista de campo',
-            style: TextStyle(
-                color: Colors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.w700),
+          _line(PlayerPosition.delantero),
+          _line(PlayerPosition.volante),
+          _line(PlayerPosition.defensa),
+          _line(PlayerPosition.arquero),
+        ],
+      ),
+    );
+  }
+
+  Widget _line(PlayerPosition pos) {
+    final starters = _starters(pos);
+    final n = _count(pos);
+    final chips = <Widget>[
+      for (int i = 0; i < n; i++)
+        _chip(i < starters.length ? starters[i] : null),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: _rowOf(chips),
+    );
+  }
+
+  /// Fila de chips centrada y escalada para no desbordar (ej. línea de 6 medios).
+  Widget _rowOf(List<Widget> chips) {
+    final kids = <Widget>[];
+    for (int i = 0; i < chips.length; i++) {
+      if (i > 0) kids.add(const SizedBox(width: 12));
+      kids.add(chips[i]);
+    }
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(mainAxisSize: MainAxisSize.min, children: kids),
+    );
+  }
+
+  Widget _chip(Player? p) {
+    final selected = p != null && _sel?.id == p.id;
+    final isCap = p != null && _captainId == p.id;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: p == null ? null : () => _tap(p),
+      child: SizedBox(
+        width: 56,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                        color: selected ? FLC.green : Colors.transparent,
+                        width: 2),
+                  ),
+                  child: p == null
+                      ? Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            color: Colors.white10,
+                            border: Border.all(color: Colors.white24),
+                          ),
+                          child: const Icon(Icons.add,
+                              color: Colors.white30, size: 18),
+                        )
+                      : _TeamBadge(team: p.team, size: 38),
+                ),
+                if (isCap)
+                  Positioned(
+                    top: -3,
+                    right: -3,
+                    child: Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: FLC.green,
+                        border: Border.all(color: Colors.black, width: 1),
+                      ),
+                      child: const Center(
+                        child: Text('C',
+                            style: TextStyle(
+                                color: Colors.black,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900)),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              p == null ? '—' : p.name.split(' ').last,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  color: p == null ? Colors.white38 : Colors.white,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700),
+            ),
+            if (p != null)
+              Text('${p.points}',
+                  style: TextStyle(
+                      color: FLC.green,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _benchPanel() {
+    final bench = _bench;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: Colors.white.withValues(alpha: 0.04),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.event_seat_rounded,
+                  size: 16, color: FLC.textMuted),
+              const SizedBox(width: 6),
+              Text('Banca (${bench.length})',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13)),
+              const Spacer(),
+              Text('Toca para intercambiar',
+                  style: TextStyle(color: FLC.textMuted, fontSize: 11)),
+            ],
           ),
-          SizedBox(height: 6),
-          Text(
-            'Próximamente',
-            style: TextStyle(color: FLC.textMuted, fontSize: 13),
+          const SizedBox(height: 10),
+          if (bench.isEmpty)
+            Text('Sin suplentes para esta formación',
+                style: TextStyle(color: FLC.textMuted, fontSize: 12))
+          else
+            _rowOf(bench.map(_chip).toList()),
+        ],
+      ),
+    );
+  }
+
+  Widget _selPanel() {
+    final p = _sel!;
+    final isCap = _captainId == p.id;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: FLC.green.withValues(alpha: 0.10),
+        border: Border.all(color: FLC.green.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          _TeamBadge(team: p.team, size: 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.name,
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w800),
+                    overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text('Toca otro de su posición para intercambiar',
+                    style: TextStyle(color: FLC.textMuted, fontSize: 11)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => setState(() {
+              _captainId = isCap ? null : p.id;
+              _sel = null;
+            }),
+            style: TextButton.styleFrom(
+              backgroundColor: isCap ? Colors.white12 : FLC.green,
+              foregroundColor: isCap ? Colors.white : Colors.black,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+            child: Text(isCap ? 'Quitar capitán' : 'Hacer capitán',
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 12)),
           ),
         ],
       ),
@@ -1620,15 +1943,18 @@ class _TopPlayers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final list = List<Player>.from(players)
-      ..sort((a, b) => b.points.compareTo(a.points));
+    // Los más "en forma": mayor aumento de precio en las últimas 5 fechas.
+    final list = players
+        .where((p) => (p.priceChange5 ?? 0) > 0)
+        .toList()
+      ..sort((a, b) => (b.priceChange5 ?? 0).compareTo(a.priceChange5 ?? 0));
     final top = list.take(5).toList();
 
     if (top.isEmpty) {
       return const _GlassCard(
         child: Padding(
           padding: EdgeInsets.all(16),
-          child: Text('Aún no hay jugadores cargados.'),
+          child: Text('Aún no hay variaciones de precio para mostrar.'),
         ),
       );
     }
@@ -1691,7 +2017,7 @@ class _PlayerTile extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Text('${p.points}',
+          Text(_deltaLabel(p.priceChange5),
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w900,
                     color: cs.primary,
@@ -1699,6 +2025,15 @@ class _PlayerTile extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Variación de precio (en millones) → etiqueta corta: "+150K" o "+1.05M".
+  String _deltaLabel(double? deltaM) {
+    final d = deltaM ?? 0;
+    final sign = d > 0 ? '+' : (d < 0 ? '−' : '');
+    final a = d.abs();
+    if (a >= 1.0) return '$sign\$${a.toStringAsFixed(2)}M';
+    return '$sign\$${(a * 1000).round()}K';
   }
 }
 

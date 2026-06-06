@@ -386,6 +386,46 @@ class _PosicionesTab extends StatelessWidget {
 // TAB 2: EQUIPO  (Plantilla | Alineación)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Convierte tus holdings reales (Supabase) en Players para mostrarlos en
+// Plantilla/Alineación, reemplazando al equipo aleatorio local.
+List<Player> _playersFromHoldings(List<Holding> holdings) {
+  PlayerPosition posFrom(String? p) {
+    switch (p) {
+      case 'POR':
+        return PlayerPosition.arquero;
+      case 'DEF':
+        return PlayerPosition.defensa;
+      case 'MED':
+        return PlayerPosition.volante;
+      case 'DEL':
+        return PlayerPosition.delantero;
+      default:
+        return PlayerPosition.volante;
+    }
+  }
+
+  String short(String? n) {
+    final s = (n ?? '—').trim();
+    return s.length <= 3 ? s.toUpperCase() : s.substring(0, 3).toUpperCase();
+  }
+
+  return holdings
+      .map((h) => Player(
+            id: 'h:${h.playerId}',
+            name: h.name ?? 'Jugador ${h.playerId}',
+            team: Team(
+              id: h.teamName ?? '${h.playerId}',
+              name: h.teamName ?? '—',
+              shortName: short(h.teamName),
+              logoUrl: null,
+            ),
+            position: posFrom(h.position),
+            price: h.currentPriceUsd / 1000000.0,
+            points: 0,
+          ))
+      .toList();
+}
+
 class _EquipoTab extends StatefulWidget {
   final List<Player> team;
   final bool loading;
@@ -403,14 +443,24 @@ class _EquipoTabState extends State<_EquipoTab> {
 
   @override
   Widget build(BuildContext context) {
-    final team = widget.team;
     final loading = widget.loading;
 
-    // Economía real (Supabase): carga el equipo del manager la primera vez.
+    // Economía real (Supabase): carga el equipo y, si está vacío, arma+persiste
+    // el 15 inicial (auto-draft). Reemplaza al equipo aleatorio local.
     final mgr = context.watch<ManagerController>();
     if (mgr.state == null && !mgr.loading && mgr.error == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => mgr.load());
+    } else if (mgr.state != null &&
+        mgr.state!.holdings.isEmpty &&
+        !mgr.drafting &&
+        mgr.error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mgr.draftIfEmpty());
     }
+
+    // Mostrar tus jugadores REALES (holdings) si ya hay; si no, el mock local.
+    final team = (mgr.state != null && mgr.state!.holdings.isNotEmpty)
+        ? _playersFromHoldings(mgr.state!.holdings)
+        : widget.team;
 
     return Stack(
       children: [

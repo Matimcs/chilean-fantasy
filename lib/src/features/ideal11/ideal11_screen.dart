@@ -215,56 +215,58 @@ class _FormationTabs extends StatelessWidget {
 
   const _FormationTabs({required this.current, required this.onChange});
 
-  static const _opts = ['4-3-3', '4-4-2', '3-5-2', '5-3-2'];
+  static const _opts = [
+    '5-4-1', '5-3-2', '5-2-3', '4-5-1', '4-4-2', '4-3-3',
+    '4-2-4', '3-6-1', '3-5-2', '3-4-3', '3-3-4',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0x0AFFFFFF),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0x0FFFFFFF)),
-      ),
-      child: Row(
-        children: _opts.map((o) {
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _opts.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final o = _opts[i];
           final active = o == current;
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onChange(o),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(9),
-                  gradient: active
-                      ? LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            FLC.green.withValues(alpha: 0.18),
-                            FLC.green.withValues(alpha: 0.06),
-                          ],
-                        )
-                      : null,
-                  border: active
-                      ? Border.all(color: FLC.green.withValues(alpha: 0.30))
-                      : null,
-                ),
-                child: Text(
-                  o,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: active ? Colors.white : FLC.textSecondary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                    letterSpacing: 0.5,
-                  ),
+          return GestureDetector(
+            onTap: () => onChange(o),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                color: active ? null : const Color(0x0AFFFFFF),
+                gradient: active
+                    ? LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          FLC.green.withValues(alpha: 0.20),
+                          FLC.green.withValues(alpha: 0.07),
+                        ],
+                      )
+                    : null,
+                border: Border.all(
+                    color: active
+                        ? FLC.green.withValues(alpha: 0.40)
+                        : const Color(0x0FFFFFFF)),
+              ),
+              child: Text(
+                o,
+                style: TextStyle(
+                  color: active ? Colors.white : FLC.textSecondary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12.5,
+                  letterSpacing: 0.5,
                 ),
               ),
             ),
           );
-        }).toList(),
+        },
       ),
     );
   }

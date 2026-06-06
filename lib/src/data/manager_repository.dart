@@ -81,7 +81,8 @@ class ManagerRepository {
   /// Mercado diario rotativo: 12 jugadores heterogéneos (posición + precio),
   /// estables por día (mismos para todos), elegidos en el servidor.
   Future<List<Map<String, dynamic>>> dailyMarket() async {
-    final rows = await _c.rpc('daily_market');
+    final today = DateTime.now().toIso8601String().substring(0, 10); // yyyy-MM-dd
+    final rows = await _c.rpc('daily_market', params: {'p_date': today});
     return (rows as List).cast<Map<String, dynamic>>();
   }
 

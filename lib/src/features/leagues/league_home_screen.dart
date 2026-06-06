@@ -421,7 +421,8 @@ List<Player> _playersFromHoldings(List<Holding> holdings) {
             ),
             position: posFrom(h.position),
             price: h.currentPriceUsd / 1000000.0,
-            points: 0,
+            points: h.totalPoints,
+            roundPoints: h.roundPoints,
           ))
       .toList();
 }

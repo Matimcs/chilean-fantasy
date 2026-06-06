@@ -55,6 +55,8 @@ class Holding {
   final String? position; // POR/DEF/MED/DEL
   final String? teamName;
   final int currentPriceUsd;
+  final int totalPoints;
+  final List<int> roundPoints; // últimas jornadas, más reciente primero
 
   const Holding({
     required this.id,
@@ -67,6 +69,8 @@ class Holding {
     required this.position,
     required this.teamName,
     required this.currentPriceUsd,
+    required this.totalPoints,
+    required this.roundPoints,
   });
 
   bool get isStarter => slot != null && !slot!.startsWith('BN');
@@ -88,6 +92,11 @@ class Holding {
         teamName: market?['team_name'] as String?,
         currentPriceUsd: (market?['current_price_usd'] as num?)?.toInt() ??
             ((h['purchase_price_usd'] as num?)?.toInt() ?? 0),
+        totalPoints: (market?['total_points'] as num?)?.toInt() ?? 0,
+        roundPoints: (market?['round_points'] as List?)
+                ?.map((e) => (e as num).toInt())
+                .toList() ??
+            const [],
       );
 }
 

@@ -35,6 +35,9 @@ create table if not exists public.player_market (
   last_round         integer,
   updated_at         timestamptz not null default now()
 );
+-- Puntos para mostrar en la app (se sincronizan junto al precio).
+alter table public.player_market add column if not exists total_points integer not null default 0;
+alter table public.player_market add column if not exists round_points integer[] not null default '{}';
 
 -- Puntos por jugador y jornada (para el cierre puntos→dinero)
 create table if not exists public.player_round_points (

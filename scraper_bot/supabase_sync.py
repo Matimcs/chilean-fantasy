@@ -119,23 +119,33 @@ def _team_lookup() -> dict[int, str]:
 
 
 def sync_market(snaps: dict[int, dict]) -> None:
-    """player_market = último snapshot (precio actual de cada jugador)."""
+    """player_market = último snapshot: precio + puntos (total y por jornada)."""
     if not snaps:
         sys.exit("No hay snapshots en output/snapshots/")
     last = max(snaps)
+    rounds = sorted(snaps)
     teams = _team_lookup()
-    rows = [
-        {
+    # round_points = deltas de las últimas 5 jornadas (más reciente primero)
+    delta_rounds = [r for r in rounds if (r - 1) in snaps]
+    last5 = sorted(delta_rounds, reverse=True)[:5]
+    rows = []
+    for pid, p in snaps[last].items():
+        rp = []
+        for r in last5:
+            cur = (snaps[r].get(pid) or {}).get("points_total") or 0
+            prev = (snaps[r - 1].get(pid) or {}).get("points_total") or 0
+            rp.append(int(round(cur - prev)))
+        rows.append({
             "player_id": pid,
             "name": p.get("player_name"),
             "position": p.get("pos"),
             "team_name": teams.get(pid),
             "current_price_usd": int(round(p.get("market_price_usd") or 200000)),
             "last_round": last,
-        }
-        for pid, p in snaps[last].items()
-    ]
-    print(f"player_market desde J{last} ({len(rows)} jugadores)")
+            "total_points": int(round(p.get("points_total") or 0)),
+            "round_points": rp,
+        })
+    print(f"player_market desde J{last} ({len(rows)} jugadores, con puntos)")
     _upsert("player_market", rows, "player_id")
 
 

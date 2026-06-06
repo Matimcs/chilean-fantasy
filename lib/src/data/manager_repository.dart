@@ -41,7 +41,8 @@ class ManagerRepository {
     if (ids.isNotEmpty) {
       final rows = await _c
           .from('player_market')
-          .select('player_id,name,position,team_name,current_price_usd')
+          .select(
+              'player_id,name,position,team_name,current_price_usd,total_points,round_points')
           .inFilter('player_id', ids);
       for (final r in rows) {
         market[(r['player_id'] as num).toInt()] = r;

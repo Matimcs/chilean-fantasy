@@ -368,7 +368,7 @@ create or replace function public.daily_market(p_date date default current_date)
 returns table (
   player_id         bigint,
   name              text,
-  position          text,
+  "position"        text,
   team_name         text,
   current_price_usd integer,
   total_points      integer

@@ -16,6 +16,23 @@ class ManagerController extends ChangeNotifier {
   bool drafting = false;
   String? error;
 
+  List<Map<String, dynamic>>? dailyMarketList; // tienda de la liga (12 del día)
+  bool marketLoading = false;
+
+  Future<void> loadDailyMarket() async {
+    if (marketLoading) return;
+    marketLoading = true;
+    notifyListeners();
+    try {
+      dailyMarketList = await _repo.dailyMarket();
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      marketLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> load() async {
     loading = true;
     error = null;

@@ -1678,11 +1678,186 @@ class _MercadoTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _PlaceholderTab(
-      icon: Icons.storefront_rounded,
-      title: 'Mercado',
-      subtitle:
-          'Aquí podrás fichar jugadores libres, hacer ofertas y gestionar tus transferencias.',
+    final mgr = context.watch<ManagerController>();
+    if (mgr.state == null && !mgr.loading && mgr.error == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mgr.load());
+    }
+    if (mgr.dailyMarketList == null && !mgr.marketLoading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => mgr.loadDailyMarket());
+    }
+    final cash = mgr.state?.team.cashUsd ?? 0;
+    final owned = mgr.state?.holdings.map((h) => h.playerId).toSet() ?? <int>{};
+    final list = mgr.dailyMarketList ?? const <Map<String, dynamic>>[];
+
+    return Stack(
+      children: [
+        const _Background(),
+        SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                child: Row(
+                  children: [
+                    _BackButton(),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text('Mercado de la liga',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.3)),
+                    ),
+                    IconButton(
+                      onPressed: () => mgr.loadDailyMarket(),
+                      icon: const Icon(Icons.refresh_rounded,
+                          color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                child: Row(
+                  children: [
+                    const Icon(Icons.savings_rounded,
+                        size: 16, color: FLC.green),
+                    const SizedBox(width: 6),
+                    Text('Caja \$${(cash / 1000000).toStringAsFixed(2)}M',
+                        style: const TextStyle(
+                            color: FLC.green,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14)),
+                    const Spacer(),
+                    Text('Hoy · ${list.length} jugadores',
+                        style: TextStyle(color: FLC.textMuted, fontSize: 12)),
+                  ],
+                ),
+              ),
+              if (mgr.error != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                  child: Text(mgr.error!,
+                      style: const TextStyle(
+                          color: Color(0xFFef4444), fontSize: 12)),
+                ),
+              const SizedBox(height: 10),
+              Expanded(
+                child: (mgr.marketLoading && list.isEmpty)
+                    ? const Center(
+                        child: CircularProgressIndicator(color: FLC.green))
+                    : list.isEmpty
+                        ? Center(
+                            child: Text('Sin jugadores en el mercado hoy.',
+                                style: TextStyle(color: FLC.textMuted)))
+                        : ListView.separated(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            itemCount: list.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (_, i) =>
+                                _marketRow(mgr, list[i], cash, owned),
+                          ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _marketRow(ManagerController mgr, Map<String, dynamic> r, int cash,
+      Set<int> owned) {
+    final pid = (r['player_id'] as num).toInt();
+    final price = (r['current_price_usd'] as num?)?.toInt() ?? 0;
+    final pos = r['position'] as String? ?? '—';
+    final name = r['name'] as String? ?? 'Jugador';
+    final team = r['team_name'] as String? ?? '';
+    final pts = (r['total_points'] as num?)?.toInt() ?? 0;
+    final isOwned = owned.contains(pid);
+    final canBuy = !isOwned && cash >= price;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: Colors.white.withValues(alpha: 0.04),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(6), color: Colors.white12),
+            child: Text(pos,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5)),
+                Text('$team · $pts pts',
+                    style: TextStyle(color: FLC.textMuted, fontSize: 11)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('\$${(price / 1000000).toStringAsFixed(2)}M',
+                  style: const TextStyle(
+                      color: Color(0xFF7CE0B0),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5)),
+              const SizedBox(height: 4),
+              if (isOwned)
+                const Text('Fichado',
+                    style: TextStyle(
+                        color: FLC.green,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11))
+              else
+                SizedBox(
+                  height: 28,
+                  child: ElevatedButton(
+                    onPressed: canBuy
+                        ? () async {
+                            try {
+                              await mgr.buy(pid);
+                            } catch (_) {}
+                          }
+                        : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: FLC.green,
+                      foregroundColor: Colors.black,
+                      disabledBackgroundColor: Colors.white12,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      minimumSize: const Size(0, 28),
+                    ),
+                    child: Text(canBuy ? 'Fichar' : 'Sin saldo',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800, fontSize: 12)),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -11,10 +11,22 @@ class ManagerController extends ChangeNotifier {
 
   final ManagerRepository _repo;
 
+  String? leagueId; // liga activa (null = modo global/legacy)
   ManagerState? state;
   bool loading = false;
   bool drafting = false;
   String? error;
+
+  /// Cambia la liga activa y recarga equipo + mercado de esa liga.
+  Future<void> setLeague(String? id) async {
+    if (leagueId == id && state != null) return;
+    leagueId = id;
+    state = null;
+    dailyMarketList = null;
+    error = null;
+    await load();
+    await loadDailyMarket();
+  }
 
   List<Map<String, dynamic>>? dailyMarketList; // tienda de la liga (12 del día)
   bool marketLoading = false;
@@ -24,7 +36,7 @@ class ManagerController extends ChangeNotifier {
     marketLoading = true;
     notifyListeners();
     try {
-      dailyMarketList = await _repo.dailyMarket();
+      dailyMarketList = await _repo.dailyMarket(leagueId: leagueId);
     } catch (e) {
       error = e.toString();
     } finally {
@@ -38,7 +50,7 @@ class ManagerController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      state = await _repo.loadState();
+      state = await _repo.loadState(leagueId: leagueId);
     } catch (e) {
       error = e.toString();
     } finally {

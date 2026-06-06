@@ -73,6 +73,10 @@ class ManagerRepository {
   Future<void> sellPlayer(String holdingId) =>
       _c.rpc('sell_player', params: {'p_holding': holdingId});
 
+  /// Draft inicial 100% server-side: el servidor elige y persiste los 15.
+  Future<void> draftTeam(String managerId) =>
+      _c.rpc('draft_team', params: {'p_manager': managerId});
+
   // ── Alineación (edición directa permitida por RLS) ───────────────────────────
   Future<void> setSlot(String holdingId, String? slot) =>
       _c.from('squad_holding').update({'slot': slot}).eq('id', holdingId);

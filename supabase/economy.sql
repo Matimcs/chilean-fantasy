@@ -141,6 +141,8 @@ alter table public.economy_config        enable row level security;
 alter table public.manager_team          enable row level security;
 alter table public.squad_holding         enable row level security;
 alter table public.ledger                enable row level security;
+-- Interna: solo la función settle_round (security definer) la toca → sin policies.
+alter table public.round_settlement      enable row level security;
 
 -- Mercado y config: lectura pública; escritura solo service_role (bypassa RLS).
 drop policy if exists pm_read  on public.player_market;
@@ -291,8 +293,73 @@ begin
   return v_n;
 end; $$;
 
+-- ── Función: draft inicial 100% server-side (anti-cheat) ────────────────────
+-- Arma y persiste un 15 (2 POR/5 DEF/5 MED/3 DEL) dentro del presupuesto. La
+-- SELECCIÓN y el control de saldo ocurren en el servidor: la app solo la llama.
+-- Solo corre si el equipo está vacío.
+create or replace function public.draft_team(p_manager uuid)
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  v_cash       bigint;
+  v_round      integer;
+  v_slots_left int := 15;
+  v_plan       text[] := array['POR','POR','DEF','DEF','DEF','DEF','DEF',
+                               'MED','MED','MED','MED','MED','DEL','DEL','DEL'];
+  v_pos        text;
+  v_target     bigint;
+  v_pid        bigint;
+  v_price      integer;
+  v_count      int := 0;
+begin
+  if not exists (select 1 from manager_team m where m.id = p_manager and m.user_id = auth.uid()) then
+    raise exception 'No autorizado';
+  end if;
+  if exists (select 1 from squad_holding where manager_team_id = p_manager) then
+    raise exception 'El equipo ya tiene jugadores';
+  end if;
+  select cash_usd into v_cash from manager_team where id = p_manager for update;
+  select max(last_round) into v_round from player_market;
+
+  perform set_config('app.econ', '1', true);
+  foreach v_pos in array v_plan loop
+    v_pid := null;
+    v_target := v_cash / greatest(v_slots_left, 1);
+    -- entre los 5 jugadores de esa posición más cercanos al precio objetivo
+    -- (asequibles y no fichados), elegir uno al azar.
+    select c.player_id, c.current_price_usd into v_pid, v_price
+    from (
+      select pm.player_id, pm.current_price_usd
+      from player_market pm
+      where pm.position = v_pos
+        and pm.current_price_usd <= v_cash
+        and not exists (select 1 from squad_holding sh
+                        where sh.manager_team_id = p_manager and sh.player_id = pm.player_id)
+      order by abs(pm.current_price_usd - v_target)
+      limit 5
+    ) c
+    order by random()
+    limit 1;
+
+    if v_pid is null then
+      continue;  -- sin opción asequible para esa posición
+    end if;
+
+    insert into squad_holding (manager_team_id, player_id, purchase_price_usd, purchased_round)
+      values (p_manager, v_pid, v_price, v_round);
+    update manager_team set cash_usd = cash_usd - v_price where id = p_manager;
+    insert into ledger (manager_team_id, type, player_id, amount_usd, round)
+      values (p_manager, 'buy', v_pid, -v_price, v_round);
+
+    v_cash := v_cash - v_price;
+    v_slots_left := v_slots_left - 1;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end; $$;
+
 -- Permisos sobre las funciones
 revoke all on function public.settle_round(integer) from public, anon, authenticated;
+grant execute on function public.draft_team(uuid) to authenticated;
 grant execute on function public.buy_player(uuid, bigint, text) to authenticated;
 grant execute on function public.sell_player(uuid)             to authenticated;
 grant execute on function public.sell_value(bigint, integer)   to authenticated;

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/foundation.dart';
 
 import '../data/manager_repository.dart';
@@ -71,51 +69,15 @@ class ManagerController extends ChangeNotifier {
           {String? positionFilter, int limit = 100}) =>
       _repo.market(positionFilter: positionFilter, limit: limit);
 
-  /// Arma y PERSISTE un 15 inicial (2 ARQ/5 DEF/5 MED/3 DEL) dentro del presupuesto,
-  /// fichando vía buy_player. Solo corre si el equipo está vacío. Reemplaza al
-  /// equipo aleatorio local: ahora el "random" queda guardado en Supabase.
+  /// Arma el 15 inicial. La selección + presupuesto se resuelven 100% en el
+  /// servidor (función draft_team): anti-cheat. Solo corre si el equipo está vacío.
   Future<void> draftIfEmpty() async {
     final st = state;
     if (drafting || st == null || st.holdings.isNotEmpty) return;
     drafting = true;
     notifyListeners();
     try {
-      final all = await _repo.market(limit: 1000);
-      final rng = Random();
-      double remaining = st.team.cashUsd.toDouble();
-      int slotsLeft = 15;
-      final picks = <int>[];
-
-      int priceOf(Map<String, dynamic> m) =>
-          (m['current_price_usd'] as num?)?.toInt() ?? 0;
-
-      void pickPos(String pos, int n) {
-        final pool = all.where((m) => m['position'] == pos).toList()
-          ..shuffle(rng);
-        for (int i = 0; i < n && pool.isNotEmpty; i++) {
-          final target = remaining / slotsLeft;
-          final affordable =
-              pool.where((m) => priceOf(m) <= remaining).toList();
-          if (affordable.isEmpty) break;
-          affordable.sort((a, b) => (priceOf(a) - target)
-              .abs()
-              .compareTo((priceOf(b) - target).abs()));
-          final chosen = affordable[rng.nextInt(min(3, affordable.length))];
-          picks.add((chosen['player_id'] as num).toInt());
-          remaining -= priceOf(chosen);
-          slotsLeft--;
-          pool.remove(chosen);
-        }
-      }
-
-      pickPos('POR', 2);
-      pickPos('DEF', 5);
-      pickPos('MED', 5);
-      pickPos('DEL', 3);
-
-      for (final pid in picks) {
-        await _repo.buyPlayer(st.team.id, pid); // slot null = sin alinear aún
-      }
+      await _repo.draftTeam(st.team.id);
       await load();
     } catch (e) {
       error = e.toString();

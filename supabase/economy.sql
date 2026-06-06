@@ -360,9 +360,49 @@ begin
   return v_count;
 end; $$;
 
+-- ── Mercado diario rotativo (random pero heterogéneo) ──────────────────────────
+-- 12 jugadores por día: cuotas por posición y por rango de precio (tier alto/medio/
+-- bajo dentro de cada posición), con semilla estable por fecha. Mismos 12 para todos
+-- ese día; cambian al día siguiente. (Matias 2026-06-05)
+create or replace function public.daily_market(p_date date default current_date)
+returns table (
+  player_id         bigint,
+  name              text,
+  position          text,
+  team_name         text,
+  current_price_usd integer,
+  total_points      integer
+) language plpgsql as $$
+begin
+  -- semilla en [0,1) estable por día
+  perform setseed(((extract(epoch from p_date)::bigint % 100000)::double precision) / 100000.0);
+  return query
+  with ranked as (
+    select pm.player_id, pm.name, pm.position, pm.team_name,
+           pm.current_price_usd, pm.total_points,
+           ntile(3) over (partition by pm.position order by pm.current_price_usd) as tier
+    from public.player_market pm
+  ),
+  plan(pos, tier, n) as (
+    values ('POR',3,1),('POR',1,1),
+           ('DEF',3,1),('DEF',2,2),('DEF',1,1),
+           ('MED',3,1),('MED',2,2),('MED',1,1),
+           ('DEL',3,1),('DEL',1,1)
+  ),
+  picks as (
+    select r.player_id, r.name, r.position, r.team_name, r.current_price_usd, r.total_points,
+           row_number() over (partition by r.position, r.tier order by random()) as rn
+    from ranked r
+  )
+  select p.player_id, p.name, p.position, p.team_name, p.current_price_usd, p.total_points
+  from picks p
+  join plan pl on pl.pos = p.position and pl.tier = p.tier and p.rn <= pl.n;
+end; $$;
+
 -- Permisos sobre las funciones
 revoke all on function public.settle_round(integer) from public, anon, authenticated;
 grant execute on function public.draft_team(uuid) to authenticated;
+grant execute on function public.daily_market(date) to authenticated, anon;
 grant execute on function public.buy_player(uuid, bigint, text) to authenticated;
 grant execute on function public.sell_player(uuid)             to authenticated;
 grant execute on function public.sell_value(bigint, integer)   to authenticated;

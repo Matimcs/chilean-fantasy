@@ -78,6 +78,13 @@ class ManagerRepository {
   Future<void> draftTeam(String managerId) =>
       _c.rpc('draft_team', params: {'p_manager': managerId});
 
+  /// Mercado diario rotativo: 12 jugadores heterogéneos (posición + precio),
+  /// estables por día (mismos para todos), elegidos en el servidor.
+  Future<List<Map<String, dynamic>>> dailyMarket() async {
+    final rows = await _c.rpc('daily_market');
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
   // ── Alineación (edición directa permitida por RLS) ───────────────────────────
   Future<void> setSlot(String holdingId, String? slot) =>
       _c.from('squad_holding').update({'slot': slot}).eq('id', holdingId);

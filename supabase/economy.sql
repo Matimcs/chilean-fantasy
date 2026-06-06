@@ -390,7 +390,8 @@ begin
            ('DEL',3,1),('DEL',1,1)
   ),
   picks as (
-    select r.player_id, r.name, r.position, r.team_name, r.current_price_usd, r.total_points,
+    select r.player_id, r.name, r.position, r.team_name, r.current_price_usd,
+           r.total_points, r.tier,
            row_number() over (partition by r.position, r.tier order by random()) as rn
     from ranked r
   )

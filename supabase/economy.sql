@@ -364,7 +364,10 @@ end; $$;
 -- 12 jugadores por día: cuotas por posición y por rango de precio (tier alto/medio/
 -- bajo dentro de cada posición), con semilla estable por fecha. Mismos 12 para todos
 -- ese día; cambian al día siguiente. (Matias 2026-06-05)
-create or replace function public.daily_market(p_date date default current_date)
+create or replace function public.daily_market(
+  p_date date default current_date,
+  p_league uuid default null
+)
 returns table (
   player_id         bigint,
   name              text,
@@ -374,14 +377,22 @@ returns table (
   total_points      integer
 ) language plpgsql as $$
 begin
-  -- semilla en [0,1) estable por día
-  perform setseed(((extract(epoch from p_date)::bigint % 100000)::double precision) / 100000.0);
+  -- semilla en [0,1) estable por día Y por liga (cada liga sus propios 12)
+  perform setseed(
+    (abs(extract(epoch from p_date)::bigint + hashtext(coalesce(p_league::text, 'global')))
+       % 100000)::double precision / 100000.0);
   return query
   with ranked as (
     select pm.player_id, pm.name, pm.position, pm.team_name,
            pm.current_price_usd, pm.total_points,
            ntile(3) over (partition by pm.position order by pm.current_price_usd) as tier
     from public.player_market pm
+    -- en una liga, solo libres: excluir jugadores ya fichados por managers de esa liga
+    where p_league is null or not exists (
+      select 1 from public.squad_holding sh
+      join public.manager_team mt on mt.id = sh.manager_team_id
+      where sh.player_id = pm.player_id and mt.league_id = p_league
+    )
   ),
   plan(pos, tier, n) as (
     values ('POR',3,1),('POR',1,1),

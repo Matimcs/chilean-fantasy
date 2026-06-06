@@ -864,34 +864,31 @@ class _AlineacionViewState extends State<_AlineacionView> {
   }
 
   Widget _formationBar() {
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _kFormations.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final f = _kFormations[i];
-          final on = f == _formation;
-          return GestureDetector(
+    // Wrap (no scroll): muestra las 11 formaciones en varias filas, todas visibles.
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final f in _kFormations)
+          GestureDetector(
             onTap: () => _setFormation(f),
             child: Container(
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                color: on ? FLC.green : Colors.white10,
-                border: Border.all(color: on ? FLC.green : Colors.white24),
+                color: f == _formation ? FLC.green : Colors.white10,
+                border: Border.all(
+                    color: f == _formation ? FLC.green : Colors.white24),
               ),
               child: Text(f,
                   style: TextStyle(
-                      color: on ? Colors.black : Colors.white,
+                      color: f == _formation ? Colors.black : Colors.white,
                       fontWeight: FontWeight.w800,
                       fontSize: 13)),
             ),
-          );
-        },
-      ),
+          ),
+      ],
     );
   }
 

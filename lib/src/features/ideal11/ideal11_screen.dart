@@ -222,25 +222,22 @@ class _FormationTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 38,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _opts.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final o = _opts[i];
-          final active = o == current;
-          return GestureDetector(
+    // Wrap (no scroll): las 11 formaciones en varias filas, todas visibles.
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final o in _opts)
+          GestureDetector(
             onTap: () => onChange(o),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                color: active ? null : const Color(0x0AFFFFFF),
-                gradient: active
+                color: o == current ? null : const Color(0x0AFFFFFF),
+                gradient: o == current
                     ? LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
@@ -251,23 +248,22 @@ class _FormationTabs extends StatelessWidget {
                       )
                     : null,
                 border: Border.all(
-                    color: active
+                    color: o == current
                         ? FLC.green.withValues(alpha: 0.40)
                         : const Color(0x0FFFFFFF)),
               ),
               child: Text(
                 o,
                 style: TextStyle(
-                  color: active ? Colors.white : FLC.textSecondary,
+                  color: o == current ? Colors.white : FLC.textSecondary,
                   fontWeight: FontWeight.w700,
                   fontSize: 12.5,
                   letterSpacing: 0.5,
                 ),
               ),
             ),
-          );
-        },
-      ),
+          ),
+      ],
     );
   }
 }

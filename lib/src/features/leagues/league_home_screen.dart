@@ -864,31 +864,43 @@ class _AlineacionViewState extends State<_AlineacionView> {
   }
 
   Widget _formationBar() {
-    // Wrap (no scroll): muestra las 11 formaciones en varias filas, todas visibles.
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final f in _kFormations)
-          GestureDetector(
-            onTap: () => _setFormation(f),
-            child: Container(
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(20),
-                color: f == _formation ? FLC.green : Colors.white10,
-                border: Border.all(
-                    color: f == _formation ? FLC.green : Colors.white24),
-              ),
-              child: Text(f,
-                  style: TextStyle(
-                      color: f == _formation ? Colors.black : Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13)),
-            ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        color: Colors.white.withValues(alpha: 0.05),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.dashboard_customize_rounded,
+              size: 16, color: FLC.textMuted),
+          const SizedBox(width: 8),
+          const Text('Formación',
+              style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13)),
+          const Spacer(),
+          DropdownButton<String>(
+            value: _formation,
+            isDense: true,
+            dropdownColor: const Color(0xFF1A1A22),
+            borderRadius: BorderRadius.circular(12),
+            underline: const SizedBox.shrink(),
+            icon: const Icon(Icons.expand_more_rounded, color: FLC.green),
+            style: const TextStyle(
+                color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15),
+            items: [
+              for (final f in _kFormations)
+                DropdownMenuItem(value: f, child: Text(f)),
+            ],
+            onChanged: (f) {
+              if (f != null) _setFormation(f);
+            },
           ),
-      ],
+        ],
+      ),
     );
   }
 
